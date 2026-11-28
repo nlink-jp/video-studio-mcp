@@ -58,9 +58,9 @@ repository:
   while its last ffmpeg finished went on to place `output/<name>.mp4`, and with `keep_intermediates` copied its
   intermediates into `output/tmp`. The ctx is now checked before the master is placed, and intermediates are not kept
   for a cancelled render (server-migration §5), with a test that fails without the fix.
-- **A cancelled ffmpeg was reported as one that did not start.** A killed ffmpeg exits -1, which `runFFmpeg` read as
-  "ffmpeg did not start"; a cancellation is now reported as itself, and a test cancels mid-segment as well as at
-  the end.
+- **A cancelled ffmpeg or ffprobe was reported as one that did not start.** A killed process exits -1, which
+  `runFFmpeg` and `probeDuration` read as "did not start"; a cancellation is now reported as itself, and tests cancel
+  while probing and mid-segment as well as at the end.
 - **Async renders were not waited for on the way out.** At a signal or EOF the process exited while a render was
   still unwinding, its ffmpeg killed by nothing that waited. Once `Serve` returns, the renders are now cancelled and
   serve waits up to 30 s for them (`drainJobs`, `job.Manager.Wait`), with tests.

@@ -54,8 +54,8 @@ All notable changes to this project are documented here. The format follows
 - A synchronous `master` cancelled as its last ffmpeg finished would still
   have placed its master and, with `keep_intermediates`, its intermediates;
   a cancelled render now places nothing.
-- A cancelled ffmpeg was reported as "ffmpeg did not start"; a cancellation is
-  reported as itself.
+- A cancelled ffmpeg or ffprobe was reported as one that "did not start"; a
+  cancellation is reported as itself.
 - At a signal or the end of input the server exited while async renders were
   still unwinding; it now cancels them and waits.
 
