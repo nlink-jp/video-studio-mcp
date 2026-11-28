@@ -240,6 +240,17 @@ By default the MP4 carries **one chapter marker per page** (title from the
 manifest `title`, else `Page N`), so viewers can jump between slides in players
 that support chapters. Pass `chapters: false` to disable.
 
+A synchronous `master` the client cancels stops its ffmpeg and places no
+master; an `async: true` render runs on until it finishes or the server
+stops.
+
+The server speaks both eras of the MCP protocol: the 2026-07-28 revision
+(clients that probe with `server/discover`) and the earlier `initialize`
+handshake (2025-11-25, 2025-06-18, 2024-11-05), through the organization's
+module [nlink-jp/mcp](https://github.com/nlink-jp/mcp). Requests piped in are
+all answered before the server exits at end of input.
+([ADR-0011](docs/en/adr/0011-mcp-through-nlink-jp-mcp.md))
+
 ## Configuration
 
 Copy [`config.example.toml`](config.example.toml) to

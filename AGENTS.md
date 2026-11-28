@@ -10,9 +10,9 @@ slide rendering and audio synthesis happen upstream (voice-studio-mcp supplies
 the audio); this server only muxes and concatenates. Language-agnostic (it just
 stitches images + audio). Skeleton ported from `voice-studio-mcp` /
 `data-toolbox-mcp`. Dependencies: `cobra`, `nlink-jp/toml` (strict: an unknown
-key is an error), and
-`golang.org/x/image` (caption text rendering) — ffmpeg + ffprobe are runtime
-dependencies.
+key is an error), `nlink-jp/pathguard`, `nlink-jp/mcp` (the MCP protocol, both
+eras; ADR-0011) and `golang.org/x/image` (caption text rendering) — ffmpeg +
+ffprobe are runtime dependencies.
 
 ## Build & test
 
@@ -39,9 +39,11 @@ Never `go build` directly — always `make build` (outputs to `dist/`).
 
 - `cmd/` — cobra commands: `serve` (default), `doctor`, `version` (also
   reachable as the `--version` flag, which the org homebrew formula tests).
-- `internal/jsonrpc/`, `internal/transport/`, `internal/mcpserver/`,
-  `internal/toolerr/`, `internal/logging/` — MCP skeleton (ported verbatim
-  from voice-studio-mcp / data-toolbox-mcp).
+- `internal/transport/`, `internal/mcpserver/`, `internal/toolerr/`,
+  `internal/logging/` — MCP skeleton (ported from voice-studio-mcp /
+  data-toolbox-mcp). Since ADR-0011 `mcpserver` is a thin layer over
+  nlink-jp/mcp's `server.ToolServer` (both MCP eras) and `transport` only
+  holds stdin/stdout; `internal/jsonrpc` is gone.
 - `internal/config/` — sectioned TOML, strict decode (unknown keys fail);
   `[video]` = canvas/fps/crf/preset/pix_fmt/audio/background.
 - `internal/workspace/` — one deck = one workspace; ALL server I/O goes through
@@ -151,6 +153,16 @@ Never `go build` directly — always `make build` (outputs to `dist/`).
   (manifest parse) still happens synchronously before submit; asset/ffmpeg
   errors surface via `check_job`. Jobs are in-memory only — do not add
   persistence casually; `job_not_found` → re-run master.
+- **A cancelled synchronous `master` places nothing** (server-migration §5):
+  `notifications/cancelled` cancels the call's ctx, which kills the running
+  ffmpeg; after the last ffmpeg the ctx is checked before the master is
+  placed, and intermediates are not kept for a cancelled render
+  (`TestBuildCancelledAtTheEndPlacesNothing`).
+- **The MCP protocol is nlink-jp/mcp's** (ADR-0011, organization ADR-030
+  §6). Nothing outside the module handles `initialize` or
+  `server/discover`; tests open the server with the module's `client` and
+  run its three probe clients. An unknown tool is -32602 — the module's
+  rule; `Server.Call` is the in-process path the tool tests use.
 - **Two caption modes, independent flags** — `captions` (burn-in) and
   `soft_captions` (closed-caption track) are separate booleans, both default off;
   either or both can be on.

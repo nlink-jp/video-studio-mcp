@@ -12,9 +12,9 @@
 main.go                     → cmd.Execute
 cmd/                        cobra: serve（既定） / doctor / version
 internal/
-  jsonrpc/                  JSON-RPC 2.0 メッセージ型 + 標準コード
-  transport/                改行区切り stdio フレーミング（1行 1 MiB）
-  mcpserver/                initialize / tools/list / tools/call のルーティング；
+  transport/                stdin / stdout の入れ物（行の区切りは nlink-jp/mcp）
+  mcpserver/                nlink-jp/mcp の server.ToolServer の上の薄い層
+                            （新旧両方の時代。ADR-0011）：登録、
                             リッチコンテンツ用 RawResult；インプロセス Call
   logging/                  stderr への slog（+ 任意のローテートファイル）
   toolerr/                  構造化 {code,message,details} ツールエラー

@@ -13,9 +13,9 @@ and concatenates them with ffmpeg.
 main.go                     → cmd.Execute
 cmd/                        cobra: serve (default) / doctor / version
 internal/
-  jsonrpc/                  JSON-RPC 2.0 message types + standard codes
-  transport/                newline-delimited stdio framing (1 MiB/line)
-  mcpserver/                initialize / tools/list / tools/call routing;
+  transport/                holds stdin / stdout (framing is nlink-jp/mcp's)
+  mcpserver/                thin layer over nlink-jp/mcp's server.ToolServer
+                            (both MCP eras; ADR-0011): registration,
                             RawResult sentinel for rich content; in-process Call
   logging/                  slog to stderr (+ optional rotated file)
   toolerr/                  structured {code,message,details} tool errors

@@ -6,12 +6,54 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The MCP server speaks both eras of the protocol** (ADR-0011): the
+  2026-07-28 revision, whose clients probe with `server/discover`, as well as
+  the earlier `initialize` handshake (2025-11-25, 2025-06-18, 2024-11-05; it was
+  fixed at 2024-11-05). The protocol layer is now the organization's shared
+  module nlink-jp/mcp (organization ADR-030); the tools, their results and the
+  instructions are unchanged.
+
 ### Changed
+
+- Protocol details now follow the module:
+  - an unknown tool is -32602 (it was -32601); `ping` is answered `{}` (it was
+    -32601);
+  - `tools/list`, `tools/call` and unknown methods before `initialize` are
+    refused with -32602;
+  - `arguments` that is not an object is refused with -32602;
+  - a request with `"id":null` gets -32600 (it was silent, as a notification);
+  - a line may be up to 16 MiB (it was 1 MiB); a longer one gets -32600 and
+    reading goes on (it stopped the server); a blank line is skipped (it got
+    -32700); a batch gets -32600; a line that is not JSON is answered
+    "parse error";
+  - a failed write to stdout stops the server (it was logged and reading went
+    on);
+  - a panic in a tool is answered -32603 and the server goes on (it ended the
+    process);
+  - up to 256 calls wait behind a running one; more are refused with -32603
+    "server busy";
+  - `notifications/cancelled` now cancels a synchronous `master`: its ffmpeg is
+    killed, no master is placed, and the call is not answered. An
+    `async: true` render is not cancelled with the call that submitted it;
+  - SIGINT and SIGTERM end the server even while it waits for input: the
+    running call is cancelled and the server exits within the module's
+    shutdown grace (5 s).
+
+  Requests piped in are still all answered before the server exits at end of
+  input.
 
 - `make vuln` — and so `make package` — scans every platform in `PLATFORMS`,
   with the environment `build-all` builds each with. It scanned the host's
   build alone, so an advisory in a Linux- or Windows-only package could not
   stop a release.
+
+### Fixed
+
+- A synchronous `master` cancelled as its last ffmpeg finished would still
+  have placed its master and, with `keep_intermediates`, its intermediates;
+  a cancelled render now places nothing.
 
 ## [0.7.1] - 2026-11-14
 

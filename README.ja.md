@@ -224,6 +224,15 @@ SNS 配信に有用。画像は常にレター/ピラーボックスで収める
 `title`、未指定なら `Page N`）。チャプター対応プレイヤーでスライド単位に頭出し
 できる。`chapters: false` で無効化。
 
+クライアントが同期の `master` を取り消すと、ffmpeg を止め、完成品を置かない。
+`async: true` の描画は、終わるかサーバが止まるまで動き続ける。
+
+MCP の新旧両方の時代を話す。2026-07-28 版（`server/discover` で探るクライアント）
+と、それより前の `initialize` の握手（2025-11-25・2025-06-18・2024-11-05）を、
+組織の共通モジュール [nlink-jp/mcp](https://github.com/nlink-jp/mcp) で話す。
+パイプで流し込んだ要求には、入力の終わりで終了する前にすべて答える。
+（[ADR-0011](docs/ja/adr/0011-mcp-through-nlink-jp-mcp.ja.md)）
+
 ## 設定
 
 [`config.example.toml`](config.example.toml) を
