@@ -503,6 +503,11 @@ func (m *Master) probeDuration(ctx context.Context, audioPath string) (float64, 
 
 func (m *Master) runFFmpeg(ctx context.Context, args []string) error {
 	_, stderr, code, err := m.Runner.Run(ctx, m.Cfg.FFmpegPath, args)
+	// A killed ffmpeg reports -1, which reads as "did not start"; a
+	// cancellation is reported as itself (server-migration §5).
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
 	if err != nil && code <= 0 {
 		return toolerr.Newf(toolerr.CodeFFmpegFailed, "ffmpeg did not start: %v", err)
 	}

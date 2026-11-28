@@ -39,6 +39,10 @@ type fakeRunner struct {
 
 func (f *fakeRunner) Run(ctx context.Context, name string, args []string) ([]byte, []byte, int, error) {
 	f.cmds = append(f.cmds, append([]string{name}, args...))
+	if ctx.Err() != nil {
+		// What exec reports for a command its ctx killed.
+		return nil, nil, -1, errors.New("signal: killed")
+	}
 	if f.failAt > 0 && len(f.cmds) == f.failAt {
 		return nil, []byte(f.stderr), f.exitCode, errors.New("exit status")
 	}
@@ -590,6 +594,29 @@ func TestBuildCancelledAtTheEndPlacesNothing(t *testing.T) {
 		if _, err := os.Stat(ws.Path(workspace.DirOutput, rel)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("a cancelled render left output/%s: %v", rel, err)
 		}
+	}
+}
+
+// A render cancelled while a page's segment is encoded stops there, reports
+// the cancellation (not "ffmpeg did not start", which is what a killed ffmpeg
+// looks like), and places nothing (server-migration §5: every stage).
+func TestBuildCancelledMidSegmentStopsAndPlacesNothing(t *testing.T) {
+	ws := seed(t, twoPages)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fr := &fakeRunner{afterCall: func(n int) {
+		if n == 3 { // 2 probes, then the first segment encode
+			cancel()
+		}
+	}}
+	if _, err := newMaster(fr).Build(ctx, ws, "deck", twoPages, Options{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Build = %v, want the cancellation", err)
+	}
+	if len(fr.cmds) > 4 {
+		t.Errorf("ffmpeg ran %d times; nothing should run past the second segment", len(fr.cmds))
+	}
+	if _, err := os.Stat(ws.Path(workspace.DirOutput, "deck.mp4")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a cancelled render placed a master: %v", err)
 	}
 }
 
