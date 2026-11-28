@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -39,23 +40,26 @@ func runServe(cmd *cobra.Command, args []string) error {
 		defer logFile.Close()
 	}
 
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, cancel := notifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	tr := transport.NewStdioTransport(os.Stdin, os.Stdout)
+	tr := transport.NewStdioTransport(serveStdin, serveStdout)
 	srv := mcpserver.New("video-studio-mcp", Version, tr, logger)
 	srv.SetInstructions(tools.Instructions)
 	tools.Register(srv, newToolDeps(ctx, cfg, logger))
 
 	logger.Info("serving MCP over stdio", "version", Version)
-	if err := srv.Serve(ctx); err != nil {
-		if errors.Is(err, context.Canceled) {
-			return nil
-		}
-		return err
-	}
-	return nil
+	// Serve returns nil for EOF and for a signal's cancellation.
+	return srv.Serve(ctx)
 }
+
+// notifyContext is signal.NotifyContext, and serveStdin and serveStdout the
+// process's streams; tests stand in for them.
+var (
+	notifyContext           = signal.NotifyContext
+	serveStdin    io.Reader = os.Stdin
+	serveStdout   io.Writer = os.Stdout
+)
 
 // resolveConfig loads the explicit config path, or searches the default
 // locations, or falls back to built-in defaults. The second return value is
