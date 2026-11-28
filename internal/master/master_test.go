@@ -32,6 +32,9 @@ type fakeRunner struct {
 	failAt   int    // 1-based index of the call that should fail; 0 = never
 	exitCode int
 	stderr   string
+	// afterCall runs after the n-th call (1-based) has done its work: a
+	// test cancels there.
+	afterCall func(n int)
 }
 
 func (f *fakeRunner) Run(ctx context.Context, name string, args []string) ([]byte, []byte, int, error) {
@@ -48,6 +51,9 @@ func (f *fakeRunner) Run(ctx context.Context, name string, args []string) ([]byt
 	}
 	out := args[len(args)-1]
 	_ = os.WriteFile(out, []byte("fake-mp4"), 0o644)
+	if f.afterCall != nil {
+		f.afterCall(len(f.cmds))
+	}
 	return nil, nil, 0, nil
 }
 
@@ -562,6 +568,28 @@ func TestBuildKeepIntermediates(t *testing.T) {
 	}
 	if _, err := os.Stat(ws.Path(workspace.DirOutput, "tmp")); err != nil {
 		t.Errorf("output/tmp should be kept, err=%v", err)
+	}
+}
+
+// A render cancelled while its last ffmpeg ran places no master and keeps no
+// intermediates (server-migration §5): the caller is gone.
+func TestBuildCancelledAtTheEndPlacesNothing(t *testing.T) {
+	ws := seed(t, twoPages)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// 2 probes + 2 segment encodes, then the concat: cancel as it finishes.
+	m := newMaster(&fakeRunner{afterCall: func(n int) {
+		if n == 5 {
+			cancel()
+		}
+	}})
+	if _, err := m.Build(ctx, ws, "deck", twoPages, Options{KeepIntermediate: true}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Build = %v, want the cancellation", err)
+	}
+	for _, rel := range []string{"deck.mp4", "tmp"} {
+		if _, err := os.Stat(ws.Path(workspace.DirOutput, rel)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("a cancelled render left output/%s: %v", rel, err)
+		}
 	}
 }
 

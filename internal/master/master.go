@@ -262,7 +262,9 @@ func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestSte
 	// (deferred calls run last-in, first-out). Best effort: a copy that fails
 	// does not fail the render.
 	defer func() {
-		if !opts.KeepIntermediate {
+		// A cancelled render leaves nothing behind for a caller that is
+		// gone (server-migration §5), intermediates included.
+		if !opts.KeepIntermediate || ctx.Err() != nil {
 			return
 		}
 		for _, name := range kept {
@@ -376,6 +378,10 @@ func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestSte
 	report("finalizing", len(items), len(items))
 	rendered := filepath.Join(priv, "master.mp4")
 	if err := m.runFFmpeg(ctx, concatArgs(listPath, metadataPath, subtitlePath, rendered)); err != nil {
+		return Result{}, err
+	}
+	// A render cancelled while the last ffmpeg ran places no master.
+	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
 	if err := ws.PlaceFile(outRel, rendered); err != nil {
