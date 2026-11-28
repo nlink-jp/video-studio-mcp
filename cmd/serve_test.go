@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,4 +110,18 @@ func TestServeOpensWithTheModuleClient(t *testing.T) {
 		t.Fatal("the server did not end when stdin closed")
 	}
 	_ = outR.Close()
+}
+
+// fakeJobs records the order of the cancellation and the wait.
+type fakeJobs struct{ cancelled, waitedAfterCancel bool }
+
+func (f *fakeJobs) Wait(time.Duration) bool { f.waitedAfterCancel = f.cancelled; return true }
+
+// On its way out serve cancels the async renders and then waits for them.
+func TestDrainJobsCancelsThenWaits(t *testing.T) {
+	f := &fakeJobs{}
+	drainJobs(func() { f.cancelled = true }, f, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if !f.cancelled || !f.waitedAfterCancel {
+		t.Errorf("cancelled %v, waited after the cancellation %v", f.cancelled, f.waitedAfterCancel)
+	}
 }

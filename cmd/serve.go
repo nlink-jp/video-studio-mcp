@@ -5,14 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/nlink-jp/video-studio-mcp/internal/config"
+	"github.com/nlink-jp/video-studio-mcp/internal/job"
 	"github.com/nlink-jp/video-studio-mcp/internal/logging"
 	"github.com/nlink-jp/video-studio-mcp/internal/mcpserver"
 	"github.com/nlink-jp/video-studio-mcp/internal/tools"
@@ -46,11 +49,33 @@ func runServe(cmd *cobra.Command, args []string) error {
 	tr := transport.NewStdioTransport(serveStdin, serveStdout)
 	srv := mcpserver.New("video-studio-mcp", Version, tr, logger)
 	srv.SetInstructions(tools.Instructions)
-	tools.Register(srv, newToolDeps(ctx, cfg, logger))
+	// Async renders run under a ctx of their own beneath the server's,
+	// cancelled and drained once Serve returns (drainJobs).
+	jobCtx, cancelJobs := context.WithCancel(ctx)
+	deps := newToolDeps(jobCtx, cfg, logger)
+	deps.Jobs = job.NewManager()
+	tools.Register(srv, deps)
 
 	logger.Info("serving MCP over stdio", "version", Version)
 	// Serve returns nil for EOF and for a signal's cancellation.
-	return srv.Serve(ctx)
+	err = srv.Serve(ctx)
+	drainJobs(cancelJobs, deps.Jobs, logger)
+	return err
+}
+
+// jobDrain bounds how long the server waits, on its way out, for cancelled
+// renders to unwind.
+const jobDrain = 30 * time.Second
+
+// drainJobs cancels the async renders and waits for them to unwind, so each
+// kills its ffmpeg and sweeps its private directory before the process exits.
+// A client that closed stdin can no longer collect a render's result, so EOF
+// cancels them as a signal does.
+func drainJobs(cancel context.CancelFunc, jobs interface{ Wait(time.Duration) bool }, logger *slog.Logger) {
+	cancel()
+	if !jobs.Wait(jobDrain) {
+		logger.Warn("cancelled renders did not finish within the drain bound", "bound", jobDrain)
+	}
 }
 
 // notifyContext is signal.NotifyContext, and serveStdin and serveStdout the

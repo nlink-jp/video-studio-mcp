@@ -66,6 +66,9 @@ type jobState struct {
 type Manager struct {
 	mu   sync.Mutex
 	jobs map[string]*jobState
+	// running counts the renders whose goroutine has not returned; Wait waits
+	// on it.
+	running sync.WaitGroup
 }
 
 // NewManager creates an empty job manager.
@@ -89,11 +92,28 @@ func (m *Manager) Submit(ctx context.Context, total int, run RunFunc) string {
 	m.evictLocked()
 	m.mu.Unlock()
 
+	m.running.Add(1)
 	go func() {
+		defer m.running.Done()
 		res, err := run(ctx, js.report)
 		js.finish(res, err)
 	}()
 	return id
+}
+
+// Wait waits up to timeout for every render's goroutine to return, and
+// reports whether they all did. A server calls it after cancelling the
+// renders' ctx on its way out, so each kills its ffmpeg and sweeps its
+// private directory before the process exits.
+func (m *Manager) Wait(timeout time.Duration) bool {
+	done := make(chan struct{})
+	go func() { m.running.Wait(); close(done) }()
+	select {
+	case <-done:
+		return true
+	case <-time.After(timeout):
+		return false
+	}
 }
 
 func (js *jobState) report(p Progress) {

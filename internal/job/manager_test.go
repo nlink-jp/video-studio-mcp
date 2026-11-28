@@ -78,3 +78,30 @@ func TestGetNotFound(t *testing.T) {
 		t.Fatalf("want job_not_found, got %v", err)
 	}
 }
+
+// Wait returns once every cancelled render has unwound, and not before.
+func TestWaitReturnsAfterTheCancelledRendersUnwind(t *testing.T) {
+	m := NewManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	started, unwound := make(chan struct{}), make(chan struct{})
+	m.Submit(ctx, 1, func(ctx context.Context, report func(Progress)) (any, error) {
+		close(started)
+		<-ctx.Done()
+		time.Sleep(100 * time.Millisecond) // ffmpeg killed, private dir swept
+		close(unwound)
+		return nil, ctx.Err()
+	})
+	<-started
+	if m.Wait(20 * time.Millisecond) {
+		t.Fatal("Wait returned while the render was running")
+	}
+	cancel()
+	if !m.Wait(5 * time.Second) {
+		t.Fatal("Wait timed out after the cancellation")
+	}
+	select {
+	case <-unwound:
+	default:
+		t.Fatal("Wait returned before the render unwound")
+	}
+}
