@@ -30,9 +30,9 @@ repository:
    `req.Meta` goes into the ctx. `Call` stays the in-process path the tool tests use.
 2. **Transport (policy §2)**: `transport.NewStdioTransport(in, out)` stays as the holder of the two streams (`In`,
    `Out`); its 1 MiB `bufio.Scanner` and read/write code go. `internal/jsonrpc` goes.
-3. **Options (policy §4)**: `Workers` 1 (calls were served one at a time), `QueueDepth` 256; the logger is the one
+3. **Options (policy §2)**: `Workers` 1 (calls were served one at a time), `QueueDepth` 256; the logger is the one
    `internal/logging` builds (without one, `New` logs Warn and above to stderr).
-4. **Behaviour that changes (policy §3)**:
+4. **Behaviour that changes (policy §4)**:
    - An unknown tool is -32602 instead of -32601; `ping` gets `{}` instead of -32601.
    - `tools/*` before initialize is -32602, and so are `arguments` that is not an object.
    - A request with `"id":null` gets -32600 (it was silent, as a notification).
@@ -47,7 +47,8 @@ repository:
 5. **Cancellation (policy §5)**: `notifications/cancelled` cancels a synchronous `master`'s ctx, which kills the
    running ffmpeg (a local process, so killing it stops it); the module sends no answer for the cancelled call. An
    `async: true` render runs under `Deps.JobCtx`, the server's lifetime, so cancelling the call that submitted it does
-   not stop it.
+   not stop it; once `Serve` returns (a signal, or EOF, after which no client can collect a result) the renders are
+   cancelled and drained.
 6. **Dependency**: `github.com/nlink-jp/mcp` is added.
 7. **Version**: minor (v0.8.0).
 
@@ -57,6 +58,12 @@ repository:
   while its last ffmpeg finished went on to place `output/<name>.mp4`, and with `keep_intermediates` copied its
   intermediates into `output/tmp`. The ctx is now checked before the master is placed, and intermediates are not kept
   for a cancelled render (server-migration §5), with a test that fails without the fix.
+- **A cancelled ffmpeg was reported as one that did not start.** A killed ffmpeg exits -1, which `runFFmpeg` read as
+  "ffmpeg did not start"; a cancellation is now reported as itself, and a test cancels mid-segment as well as at
+  the end.
+- **Async renders were not waited for on the way out.** At a signal or EOF the process exited while a render was
+  still unwinding, its ffmpeg killed by nothing that waited. Once `Serve` returns, the renders are now cancelled and
+  serve waits up to 30 s for them (`drainJobs`, `job.Manager.Wait`), with tests.
 - **AGENTS.md left nlink-jp/pathguard out of the dependencies.** It is listed now, with nlink-jp/mcp.
 
 ## Consequences

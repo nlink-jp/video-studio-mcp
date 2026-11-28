@@ -29,9 +29,9 @@
    道として残す。
 2. **transport（方針 §2）**: `transport.NewStdioTransport(in, out)` は、入出力の入れ物として残す（`In`・`Out`）。
    1 MiB の `bufio.Scanner` と、読み書きの処理は消す。`internal/jsonrpc` は消す。
-3. **選択肢（方針 §4）**: `Workers` は 1（呼び出しは 1 つずつ処理していた）、`QueueDepth` は 256。ログは、リポの
+3. **選択肢（方針 §2）**: `Workers` は 1（呼び出しは 1 つずつ処理していた）、`QueueDepth` は 256。ログは、リポの
    `internal/logging` が作る slog をそのまま渡す。ロガーがなければ、`New` は Warn 以上を stderr に出す。
-4. **変わる振る舞い（方針 §3）**:
+4. **変わる振る舞い（方針 §4）**:
    - 未知のツールは -32601 から -32602 になる。`ping` には -32601 ではなく `{}` を返す。
    - initialize の前の `tools/*` は -32602 になる。オブジェクトでない `arguments` も -32602 になる。
    - `"id":null` の要求は -32600 になる（これまでは通知として黙っていた）。
@@ -45,7 +45,8 @@
      `context.Canceled` の見分けを消す。
 5. **取り消し（方針 §5）**: `notifications/cancelled` で同期の `master` の ctx が取り消され、動いている ffmpeg を殺す
    （手元のプロセスなので、殺せば止まる）。モジュールは、取り消された呼び出しには答えない。`async: true` の描画は
-   サーバの寿命である `Deps.JobCtx` で動くので、それを出した呼び出しを取り消しても止まらない。
+   サーバの寿命である `Deps.JobCtx` で動くので、それを出した呼び出しを取り消しても止まらない。`Serve` が戻ったら（信号でも、
+   もうどのクライアントも結果を受け取れない EOF でも）、描画を取り消して待つ。
 6. **依存**: `github.com/nlink-jp/mcp` を足す。
 7. **版**: minor を上げる（v0.8.0）。
 
@@ -55,6 +56,11 @@
   終わるところで取り消された `master` は、そのまま `output/<名前>.mp4` を置き、`keep_intermediates` なら中間ファイルを
   `output/tmp` に写していた。完成品を置く前に ctx を確かめ、取り消された描画では中間ファイルを残さないようにした
   （server-migration §5）。直す前に落ちる試験つき。
+- **取り消された ffmpeg を、始まらなかったものとして報告していた。** 殺された ffmpeg は -1 で終わり、`runFFmpeg` はそれを
+  「ffmpeg did not start」と読んでいた。取り消しは取り消しとして報告するようにした。試験は、最後だけでなく段の途中でも
+  取り消す。
+- **終わるときに、非同期の描画を待っていなかった。** 信号や EOF で、描画が片づく前にプロセスが終わっていた。`Serve` が
+  戻ったら描画を取り消し、最大 30 秒待つようにした（`drainJobs`・`job.Manager.Wait`。試験つき）。
 - **AGENTS.md の依存の一覧に nlink-jp/pathguard が抜けていた。** nlink-jp/mcp とともに挙げた。
 
 ## Consequences

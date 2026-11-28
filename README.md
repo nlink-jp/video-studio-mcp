@@ -242,7 +242,7 @@ that support chapters. Pass `chapters: false` to disable.
 
 A synchronous `master` the client cancels stops its ffmpeg and places no
 master; an `async: true` render runs on until it finishes or the server
-stops.
+stops, which cancels it and waits for it to unwind.
 
 The server speaks both eras of the MCP protocol: the 2026-07-28 revision
 (clients that probe with `server/discover`) and the earlier `initialize`
