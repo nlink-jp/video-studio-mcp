@@ -51,6 +51,9 @@ func (f *fakeRunner) Run(ctx context.Context, name string, args []string) ([]byt
 		if d == "" {
 			d = "1.500"
 		}
+		if f.afterCall != nil {
+			f.afterCall(len(f.cmds))
+		}
 		return []byte(d + "\n"), nil, 0, nil
 	}
 	out := args[len(args)-1]
@@ -617,6 +620,22 @@ func TestBuildCancelledMidSegmentStopsAndPlacesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(ws.Path(workspace.DirOutput, "deck.mp4")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a cancelled render placed a master: %v", err)
+	}
+}
+
+// A render cancelled while the pages' audio is probed reports the
+// cancellation, not "ffprobe did not start" (a killed ffprobe exits -1).
+func TestBuildCancelledWhileProbingIsTheCancellation(t *testing.T) {
+	ws := seed(t, twoPages)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fr := &fakeRunner{afterCall: func(n int) {
+		if n == 1 { // the first page's probe
+			cancel()
+		}
+	}}
+	if _, err := newMaster(fr).Build(ctx, ws, "deck", twoPages, Options{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Build = %v, want the cancellation", err)
 	}
 }
 

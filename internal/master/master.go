@@ -485,6 +485,11 @@ func verifyFile(ws *workspace.Workspace, rel string) (bool, error) {
 
 func (m *Master) probeDuration(ctx context.Context, audioPath string) (float64, error) {
 	stdout, stderr, code, err := m.Runner.Run(ctx, m.Cfg.FFprobePath, probeArgs(audioPath))
+	// A killed ffprobe reports -1, which reads as "did not start"; a
+	// cancellation is reported as itself (server-migration §5).
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return 0, ctxErr
+	}
 	if err != nil && code <= 0 {
 		return 0, toolerr.Newf(toolerr.CodeProbeFailed, "ffprobe did not start: %v", err)
 	}
