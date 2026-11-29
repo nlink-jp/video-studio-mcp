@@ -7,13 +7,18 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
 	"github.com/nlink-jp/mcptool/job"
 	"github.com/nlink-jp/mcptool/tooltest"
+
+	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
 )
 
 // ADR-030 §7: the real tools against the three probe clients, and ADR-021
@@ -105,7 +110,7 @@ func TestCheckJobAnswersEachState(t *testing.T) {
 // Renders start at once, side by side, as they always did (no queue), and
 // at most 128 are live (there was no limit).
 func TestRendersStartAtOnceUpToTheLimit(t *testing.T) {
-	jobs := NewJobs()
+	jobs := NewJobs(nil)
 	t.Cleanup(func() { jobs.Stop(); jobs.Wait(5 * time.Second) })
 	release := make(chan struct{})
 	block := func(ctx context.Context, report func(Progress)) (any, error) {
@@ -185,5 +190,98 @@ func TestUsageNamesEveryDeclaredCode(t *testing.T) {
 	}
 	if !strings.Contains(usageMarkdown, "| internal_error |") {
 		t.Error("usage.md's recovery table has no row for mcptool's internal_error")
+	}
+}
+
+// blockingRunner probes like fakeRunner and blocks every ffmpeg run until
+// its ctx ends, as a long render does.
+type blockingRunner struct{ started chan struct{} }
+
+func (b blockingRunner) Run(ctx context.Context, name string, args []string) ([]byte, []byte, int, error) {
+	for _, a := range args {
+		if a == "-show_entries" {
+			return []byte("1.000\n"), nil, 0, nil
+		}
+	}
+	select {
+	case b.started <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return nil, nil, -1, ctx.Err()
+}
+
+// A render the server stops on its way out ends cancelled, and its private
+// directory is swept (the old drainJobs' contract, now serve.Run stopping
+// the job manager).
+func TestAStoppedRenderIsCancelledAndSwept(t *testing.T) {
+	h := newHarness(t)
+	started := make(chan struct{}, 1)
+	h.d.Runner = blockingRunner{started: started}
+	root := seedDeck(t, "deck")
+	out, err := h.call("master", map[string]any{"workspace_id": "deck", "work_dir": root, "manifest_path": "deck.jsonl", "async": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.(map[string]any)["job_id"].(string)
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the render never reached ffmpeg")
+	}
+	h.d.Jobs.Stop()
+	if !h.d.Jobs.Wait(10 * time.Second) {
+		t.Fatal("the stopped render did not unwind")
+	}
+	st, err := h.call("check_job", map[string]any{"job_id": id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := st.(Status); s.State != "cancelled" || s.Error == nil || s.Error.Code != "render_failed" {
+		t.Errorf("a stopped render: %+v", s)
+	}
+	cache, _ := os.UserCacheDir()
+	if entries, _ := os.ReadDir(filepath.Join(cache, "video-studio-mcp", "render")); len(entries) != 0 {
+		t.Errorf("the private directory was left: %v", entries)
+	}
+}
+
+// More of check_job's states: a render whose Submit has not started its
+// goroutine yet reads as running (renders start at once), and a failure
+// carrying a tool error keeps its code and details.
+func TestCheckJobQueuedAndCodedFailure(t *testing.T) {
+	at := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	got, _ := json.Marshal(statusOf(job.Snapshot[Progress]{ID: "j6", State: job.Queued, Progress: Progress{Phase: "starting", Total: 2}, QueuedAt: at}))
+	if string(got) != `{"job_id":"j6","state":"running","progress":{"phase":"starting","done":0,"total":2},"started_at":"2026-11-29T10:00:00Z"}` {
+		t.Errorf("queued: %s", got)
+	}
+	coded := mcptool.NewError(toolerr.CodeFFmpegFailed, "ffmpeg exited 1").WithDetails(map[string]any{"stderr_tail": "x<y"})
+	got, _ = json.Marshal(statusOf(job.Snapshot[Progress]{ID: "j7", State: job.Failed, Err: coded, QueuedAt: at, StartedAt: at, FinishedAt: at}))
+	if !strings.Contains(string(got), `"error":{"code":"ffmpeg_failed","message":"ffmpeg exited 1","details":{"stderr_tail":"x\u003cy"}}`) &&
+		!strings.Contains(string(got), `"error":{"code":"ffmpeg_failed","message":"ffmpeg exited 1","details":{"stderr_tail":"x<y"}}`) {
+		t.Errorf("coded failure: %s", got)
+	}
+}
+
+// Several overrides at once are checked one at a time, and the first that
+// breaks the canvas is named; a canvas past 8192 on a side is refused (a
+// caption canvas of 40000x40000 allocated 6.4 GB).
+func TestOverridesAndWorkspaceIDRefusals(t *testing.T) {
+	h := newHarness(t)
+	root := seedDeck(t, "deck")
+	cl := tooltest.Open(t, h.server)
+	q, _ := json.Marshal(root)
+	for args, want := range map[string]string{
+		`{"workspace_id":"deck","manifest_path":"deck.jsonl","width":1280,"height":721,"fps":0,"work_dir":` + string(q) + `}`: `{"code":"invalid_arguments","message":"invalid render override: width/height must be even, got 1280x721","details":{"argument":"height"}}`,
+		`{"workspace_id":"deck","manifest_path":"deck.jsonl","width":40000,"work_dir":` + string(q) + `}`:                     `{"code":"invalid_arguments","message":"invalid render override: width/height must be <= 8192, got 40000x1080","details":{"argument":"width"}}`,
+		`{"workspace_id":" ","manifest_path":"deck.jsonl","work_dir":` + string(q) + `}`:                                      `{"code":"invalid_arguments","message":"workspace_id is required","details":{"argument":"workspace_id"}}`,
+		`{"manifest_path":"deck.jsonl","work_dir":` + string(q) + `}`:                                                         `{"code":"missing_argument","message":"missing required argument \"workspace_id\"","details":{"argument":"workspace_id"}}`,
+	} {
+		r := tooltest.Call(t, cl, "master", args)
+		var b struct{ Text string }
+		_ = json.Unmarshal(r.Content[0], &b)
+		if b.Text != want {
+			t.Errorf("%s:\n got %s\nwant %s", args, b.Text, want)
+		}
 	}
 }

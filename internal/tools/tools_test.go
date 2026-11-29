@@ -91,7 +91,7 @@ func testDeps(t testing.TB, serverDir string) *Deps {
 		_, why := resolver.LocalPath(raw, resolved)
 		return why
 	})
-	d := &Deps{Cfg: cfg, WS: wsm, WorkDir: resolver, Runner: fakeRunner{}, Jobs: NewJobs()}
+	d := &Deps{Cfg: cfg, WS: wsm, WorkDir: resolver, Runner: fakeRunner{}, Jobs: NewJobs(nil)}
 	t.Cleanup(func() { d.Jobs.Stop(); d.Jobs.Wait(5 * time.Second) })
 	return d
 }

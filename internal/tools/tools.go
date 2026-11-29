@@ -44,7 +44,7 @@ func Register(ms *mcptool.Server, d *Deps) error {
 		d.Runner = master.ExecRunner{}
 	}
 	if d.Jobs == nil {
-		d.Jobs = NewJobs()
+		d.Jobs = NewJobs(d.Logger)
 	}
 	if err := registerGetUsage(ms, d); err != nil {
 		return err
@@ -57,6 +57,7 @@ func Register(ms *mcptool.Server, d *Deps) error {
 
 // NewJobs is the async render manager: every render starts at once, as it
 // always did (no queue), up to mcptool's 128 live renders (ADR-0012).
-func NewJobs() *job.Manager[Progress] {
-	return job.New[Progress](job.Options{Unbounded: true})
+// A render's panic goes to logger with its stack.
+func NewJobs(logger *slog.Logger) *job.Manager[Progress] {
+	return job.New[Progress](job.Options{Unbounded: true, Logger: logger})
 }

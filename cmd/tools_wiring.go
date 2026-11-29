@@ -33,7 +33,7 @@ func newToolDeps(cfg *config.Config, logger *slog.Logger) *tools.Deps {
 		}),
 		WorkDir: wd,
 		Runner:  master.ExecRunner{},
-		Jobs:    tools.NewJobs(),
+		Jobs:    tools.NewJobs(logger),
 		Logger:  logger,
 	}
 }
