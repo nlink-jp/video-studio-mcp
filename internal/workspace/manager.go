@@ -135,11 +135,16 @@ func (w *Workspace) rootErr(op, rel string, err error) error {
 
 // notFoundError is a workspace file that is not there: still fs.ErrNotExist
 // for errors.Is, and workspace_failed to a client (mcptool reads it with
-// errors.As), where it had no code.
+// errors.As) and to errors.Is against a workspace_failed *mcptool.Error,
+// where it had no code.
 type notFoundError struct{ msg string }
 
 func (e *notFoundError) Error() string { return e.msg + ": " + fs.ErrNotExist.Error() }
 func (e *notFoundError) Unwrap() error { return fs.ErrNotExist }
+func (e *notFoundError) Is(target error) bool {
+	t, ok := target.(*mcptool.Error)
+	return ok && t.Code == toolerr.CodeWorkspaceFailed
+}
 func (e *notFoundError) As(target any) bool {
 	t, ok := target.(**mcptool.Error)
 	if ok {

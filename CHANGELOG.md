@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A missing workspace file read as `workspace_failed` to `errors.As` but not
+  to `errors.Is` against a `workspace_failed` error. No caller relied on it;
+  the two now agree (found by voice-studio-mcp's verification).
+
 ## [0.9.0] - 2026-11-29
 
 ### Changed

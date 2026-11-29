@@ -235,5 +235,11 @@ func TestRootErrorsCarryACode(t *testing.T) {
 		if errors.Is(err, fs.ErrNotExist) != c.notExist {
 			t.Errorf("%v: errors.Is(fs.ErrNotExist) = %v", c.err, !c.notExist)
 		}
+		if !errors.Is(err, mcptool.NewError(toolerr.CodeWorkspaceFailed, "")) {
+			t.Errorf("%v: errors.Is(workspace_failed) is false for %v", c.err, err)
+		}
+		if errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) {
+			t.Errorf("%v: %v matched path_not_allowed", c.err, err)
+		}
 	}
 }
