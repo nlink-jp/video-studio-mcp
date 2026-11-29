@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-29
+
 ### Fixed
 
 - A missing workspace file read as `workspace_failed` to `errors.As` but not
