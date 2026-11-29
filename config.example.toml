@@ -10,8 +10,8 @@ log_file = ""             # empty = stderr only; logs NEVER go to stdout (MCP tr
 [video]
 ffmpeg_path = "ffmpeg"    # absolute path or a name found in PATH
 ffprobe_path = "ffprobe"  # ships with ffmpeg; used to measure each page's audio length
-width = 1920              # canvas width  (even number, for yuv420p)
-height = 1080             # canvas height (even number, for yuv420p)
+width = 1920              # canvas width  (even number, for yuv420p; 16-8192)
+height = 1080             # canvas height (even number, for yuv420p; 16-8192)
 fps = 30                 # output frame rate
 crf = 20                 # x264 quality: 0=lossless .. 51=worst; ~18-23 is visually clean
 preset = "medium"         # x264 speed/size tradeoff (ultrafast..veryslow)

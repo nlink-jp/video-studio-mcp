@@ -68,9 +68,7 @@ func (d *Deps) checkJob(_ context.Context, in checkJobArgs) (any, error) {
 // statusOf turns a job's snapshot into check_job's answer.
 func statusOf(s job.Snapshot[Progress]) Status {
 	st := Status{
-		JobID: s.ID,
-		// A render starts at once (Unbounded); the instant between Submit and
-		// its goroutine starting reads as running, as it always did.
+		JobID:     s.ID,
 		State:     string(s.State),
 		Progress:  s.Progress,
 		Result:    s.Result,
@@ -82,6 +80,8 @@ func statusOf(s job.Snapshot[Progress]) Status {
 	if !s.FinishedAt.IsZero() {
 		st.FinishedAt = s.FinishedAt.Format(time.RFC3339)
 	}
+	// A render starts at once (Unbounded); the instant between Submit and its
+	// goroutine starting reads as running, as it always did.
 	if s.State == job.Queued {
 		st.State = string(job.Running)
 	}

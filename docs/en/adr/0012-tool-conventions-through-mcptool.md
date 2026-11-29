@@ -106,7 +106,7 @@ Found by the independent verification of this migration (fixed in the same relea
 
 - `Unbounded`'s `Submit` records the job `queued` and starts it in another goroutine, so a `check_job` right after the submission could answer an undocumented `queued` (it was `running` from the submission). `statusOf` answers `queued` as `running`.
 - A workspace file that could not be opened or written came back with no code (`internal_error` from a synchronous render, `render_failed` from an async one). It is `workspace_failed`; a missing file is `workspace_failed` too and still `fs.ErrNotExist` for `errors.Is` (present before the migration).
-- The canvas had no upper bound: `width: 40000, height: 40000` with a caption allocated about 6.4 GB inside the server for the caption canvas alone. It is bounded at 8192 a side, the page images' own bound (present before the migration).
+- The canvas had no upper bound: `width: 40000, height: 40000` with a caption allocated about 6.4 GB inside the server for the caption canvas alone. It is bounded at 8192 a side, the page images' own bound (present before the migration). An 8192x8192 caption canvas is still about 256 MiB, so 128 such renders at once could reach about 32 GiB; the renders are the operator's own agent's, which gains nothing it could not do with its own ffmpeg, and this is accepted.
 - The job manager was given no logger, so a render's panic stack went to stderr, not the configured log file. `NewJobs(logger)` passes it.
 - Note: `cancelled` and `shutting_down` happen only at the server's end, after stdin closed; on this stdio server no call can read them. They are fixed so the record is right; no client sees that answer.
 

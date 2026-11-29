@@ -146,7 +146,7 @@ on success and on failure).
 | work_dir_not_writable | the server cannot write there (checked on macOS and Linux only; on Windows this code is never returned, and such a directory fails later, at the first write) |
 | work_dir_denied | a system location, your home directory itself, a credential or agent-control location (or where a link directly inside one points), this server's own config directory (`~/.config/video-studio-mcp`) — under any spelling — or the home directory cannot be determined, for `work_dir` and for the workspace directory `<work_dir>/<workspace_id>` it would use; `details.reason` says which: `system_dir`, `home_dir`, `sensitive_path`, `server_dir`, `home_unknown`, `unconfigured`, `unresolvable_path` |
 | invalid_workspace_id | match [a-zA-Z0-9_-]{1,64} |
-| workspace_failed | a file in the workspace could not be opened, written or created — check that work_dir is still there, writable and has room, then retry |
+| workspace_failed | a file in the workspace could not be opened, written or created, or a page file was removed while the render ran — check that work_dir and the page files are still there, writable and have room, then retry |
 | job_not_found | the server restarted (async jobs are in-memory); re-run master (it re-renders from the same workspace) |
 | invalid_arguments | an argument is unknown (names match exactly, case included), of the wrong type, empty or malformed (a render override out of range, an `output_name` with a path); details.argument names it — fix it as the message says |
 | missing_argument | a required argument (`workspace_id`, `manifest_path`, `job_id`) was left out or null; details.argument names it — pass it |
