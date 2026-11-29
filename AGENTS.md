@@ -39,11 +39,12 @@ Never `go build` directly — always `make build` (outputs to `dist/`).
 
 - `cmd/` — cobra commands: `serve` (default), `doctor`, `version` (also
   reachable as the `--version` flag, which the org homebrew formula tests).
-- `internal/transport/`, `internal/mcpserver/`, `internal/toolerr/`,
-  `internal/logging/` — MCP skeleton (ported from voice-studio-mcp /
-  data-toolbox-mcp). Since ADR-0011 `mcpserver` is a thin layer over
-  nlink-jp/mcp's `server.ToolServer` (both MCP eras) and `transport` only
-  holds stdin/stdout; `internal/jsonrpc` is gone.
+- `internal/toolerr/` (the error codes only) and `internal/logging/`. The MCP
+  conventions are nlink-jp/mcptool's (ADR-0012): `internal/transport`,
+  `internal/mcpserver`, `internal/workdir` and `internal/job` are gone. The
+  tools register in `internal/tools` (`(*Deps).master`, `(*Deps).checkJob`);
+  `cmd/serve.go`'s `newServer` builds the server and `serveOptions` hands the
+  renders to `serve.Run` as background work.
 - `internal/config/` — sectioned TOML, strict decode (unknown keys fail);
   `[video]` = canvas/fps/crf/preset/pix_fmt/audio/background.
 - `internal/workspace/` — one deck = one workspace; ALL server I/O goes through
@@ -71,8 +72,9 @@ Never `go build` directly — always `make build` (outputs to `dist/`).
   JPEG up to `maxImagePixels`, else `invalid_manifest`) — ffmpeg handed an undecodable image never
   ends — and the decoded format names ffmpeg's decoder. Test fixtures must be
   real PNGs (`encoded` / `pngImage`).
-- `internal/job/` — in-memory background-render jobs (one render per job);
-  progress + result/error tracking; NOT persisted (`job_not_found` on restart).
+- Async renders — mcptool's `job.Manager[Progress]` (`tools.NewJobs`,
+  `Unbounded`, at most 128 live); `check_job`'s answer is built by `statusOf`
+  in `internal/tools/check_job.go`; NOT persisted (`job_not_found` on restart).
 - `internal/caption/` — renders a caption string to a transparent canvas-sized
   PNG (bundled M PLUS 1p via `golang.org/x/image/font/opentype`); word/char wrap,
   centered box; composited by ffmpeg `overlay`. Pure Go, hermetically tested.
@@ -147,9 +149,10 @@ Never `go build` directly — always `make build` (outputs to `dist/`).
   `-map 0 -map_metadata 1`; boundaries come from the same probed durations used
   for `-t`, so no extra probing. Titles use the manifest `title` (→ `Page N`).
   Default on; `chapters: false` opts out.
-- **Async jobs run under JobCtx, not the request ctx** — `master async:true`
-  submits the render under `Deps.JobCtx` (the server-lifetime signal context),
-  so it outlives the tool call but is cancelled on shutdown. Validation
+- **Async jobs run under the job manager's ctx, not the request ctx** —
+  `master async:true` submits the render to `Deps.Jobs` (mcptool/job), so it
+  outlives the tool call; `serve.Run` stops the manager on shutdown and a
+  render stopped that way is `cancelled`. Validation
   (manifest parse) still happens synchronously before submit; asset/ffmpeg
   errors surface via `check_job`. Jobs are in-memory only — do not add
   persistence casually; `job_not_found` → re-run master.
@@ -179,8 +182,8 @@ Never `go build` directly — always `make build` (outputs to `dist/`).
     `-map_metadata` indices are computed, not hard-coded. Empty captions → no
     track (`soft_caption_cues=0`).
 - **The path judgement is nlink-jp/pathguard's, not this repository's.**
-  `internal/workdir` only takes `_meta` from the context and carries
-  pathguard's errors onto `toolerr` (ADR-0009). Do not add a location list or a
+  mcptool's `workdir` takes `_meta` and carries pathguard's errors onto the
+  tool error (ADR-0009, ADR-0012). Do not add a location list or a
   name comparison here; a fix to the judgement is a pathguard release and a
   dependency bump.
 - **`workdir.Resolver` is built in exactly one place** — `workDirResolver()`

@@ -21,7 +21,7 @@
 
 共通の方針（nlink-jp/mcp の `docs/ja/server-migration.ja.md`、v0.3.0）に従う。このリポに当てはまる項目は次のとおり。
 
-1. **外から見える形は変えない（方針 §2）。** `mcpserver.New(name, version, transport, logger)`・`RegisterTool`・
+1. **外から見える形は変えない（方針 §2）。** *（ADR-0012 で置き換えた、2026-11-29: `internal/mcpserver`・`internal/transport` は消え、ツールは nlink-jp/mcptool に登録する。）* `mcpserver.New(name, version, transport, logger)`・`RegisterTool`・
    `Tools`・`Call`・`SetInstructions`・`RequestMeta`・`WithRequestMeta`・`RawResult`・`ContentBlock` を残し、足す
    ものは無い。`Serve(ctx)` は、登録順に `AddTool` してから `ToolServer.Serve` を呼ぶ。ハンドラの値は、これまでと
    同じ形の結果に写す（`RawResult` はそのまま、それ以外の値は JSON の text block 1 つ、`*toolerr.Error` はその JSON

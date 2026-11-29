@@ -12,12 +12,8 @@
 main.go                     → cmd.Execute
 cmd/                        cobra: serve（既定） / doctor / version
 internal/
-  transport/                stdin / stdout の入れ物（行の区切りは nlink-jp/mcp）
-  mcpserver/                nlink-jp/mcp の server.ToolServer の上の薄い層
-                            （新旧両方の時代。ADR-0011）：登録、
-                            リッチコンテンツ用 RawResult；インプロセス Call
   logging/                  stderr への slog（+ 任意のローテートファイル）
-  toolerr/                  構造化 {code,message,details} ツールエラー
+  toolerr/                  エラーのコード。エラーそのものは mcptool のもの（ADR-0012）
   config/                   セクション TOML・strict decode・~ 展開
   workspace/                os.Root 隔離のデッキ別ディレクトリ；エージェント用意ルート
   manifest/                 ページマニフェスト JSONL パーサ（Page）
@@ -83,8 +79,9 @@ concat-copy は単純・ページ数に線形・堅牢。N 入力の単一 filte
 - **ハーメティック** — `go test ./...` は ffmpeg 不要。`master` テストは
   ffprobe に既定尺を返し ffmpeg の出力ファイルを実体化するフェイク `Runner`。
 - **純関数** — 引数ビルダとマニフェストパーサを直接テスト。
-- **インプロセスツールテスト** — `mcpserver.Server.Call` で名前指定してツールを
-  呼ぶので、`tools` テストは stdio フレーミングなしで実ハンドラ経路
-  （work_dir・シンボリックリンク拒否含む）を通す。
+- **インプロセスツールテスト** — 試験は `(*Deps).master`・`(*Deps).checkJob` を
+  読み取り済みの構造体で呼ぶ（`callTool`）ので、`tools` テストは stdio フレーミングなしで実ハンドラ経路
+  （work_dir・シンボリックリンク拒否含む）を通す。サーバ越しの経路（引数の読み取り・`_meta`・探り）は
+  mcptool の `tooltest` で通す（ADR-0012）。
 - **実 ffmpeg** — darwin で手動検証（異なるサイズのスライドを 1920×1080 に
   レター/ピラーボックス、1s + 2s 音声 → 約3秒 MP4）。

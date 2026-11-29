@@ -22,7 +22,7 @@ The re-measurement of the real peers (2026-11-27, ADR-030 §7) is recorded in as
 Follow the common policy (nlink-jp/mcp's `docs/en/server-migration.md`, v0.3.0), with these items for this
 repository:
 
-1. **The shape seen from outside stays (policy §2).** `mcpserver.New(name, version, transport, logger)`,
+1. **The shape seen from outside stays (policy §2).** *(Replaced by ADR-0012, 2026-11-29: `internal/mcpserver` and `internal/transport` are gone; the tools register on nlink-jp/mcptool.)* `mcpserver.New(name, version, transport, logger)`,
    `RegisterTool`, `Tools`, `Call`, `SetInstructions`, `RequestMeta`, `WithRequestMeta`, `RawResult` and
    `ContentBlock` stay; nothing is added. `Serve(ctx)` calls `AddTool` in registration order, then
    `ToolServer.Serve`. A handler's value becomes the same content as before (a `RawResult` verbatim, any other value

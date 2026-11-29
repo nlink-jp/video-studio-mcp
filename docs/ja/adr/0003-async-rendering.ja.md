@@ -27,7 +27,7 @@
   パースするので `invalid_manifest` は即返る。重い ffmpeg 作業だけを背後に回し、
   素材/ffmpeg 失敗（`manifest_incomplete`・`ffmpeg_failed` 等）は `check_job` の
   エラーで表面化。
-- **ジョブはサーバー寿命コンテキスト**（`Deps.JobCtx`）で走る（リクエスト
+- **ジョブはサーバー寿命コンテキスト**（`Deps.JobCtx`。ADR-0012 からは、`serve.Run` が止める mcptool のジョブの管理の ctx。そうして止めた描画は `cancelled`）で走る（リクエスト
   コンテキストではない）—— さもないと `master` 呼び出しが返った瞬間にレンダ
   （と ffmpeg 子プロセス）がキャンセルされる。サーバー停止（SIGINT）時は
   コンテキストがキャンセルされ、進行中レンダを中断する。
@@ -48,4 +48,4 @@
 - 進捗は粗い（ページ単位＋フェーズ）。より細かい進捗（ffmpeg 自身のフレーム
   カウンタ）は将来 ffmpeg `-progress` パースで可能だが、Phase 2 ではパース面の
   コストに見合わないと判断。
-- 新規依存なし。`internal/job` は pure Go で完全にハーメティックにテスト済み。
+- 新規依存なし。`internal/job` は pure Go で完全にハーメティックにテスト済み。（ADR-0012 で nlink-jp/mcptool の `job` に置き換えた。）

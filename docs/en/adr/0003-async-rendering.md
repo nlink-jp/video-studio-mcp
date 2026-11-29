@@ -28,7 +28,7 @@ Design points:
   handler before submitting, so `invalid_manifest` returns immediately. Only the
   heavy ffmpeg work is backgrounded; asset/ffmpeg failures
   (`manifest_incomplete`, `ffmpeg_failed`, …) surface via `check_job`'s error.
-- **Jobs run under the server-lifetime context** (`Deps.JobCtx`), not the
+- **Jobs run under the server-lifetime context** (`Deps.JobCtx`; since ADR-0012 the ctx of mcptool's job manager, which `serve.Run` stops, and a render stopped that way is `cancelled`), not the
   per-request context — otherwise the render (and its ffmpeg child) would be
   cancelled the instant the `master` call returns. On server shutdown (SIGINT)
   the context is cancelled, aborting in-flight renders.
@@ -51,4 +51,4 @@ Design points:
 - Progress is coarse (per-page, plus a phase label). Finer progress (ffmpeg's
   own frame counter) is possible later by parsing ffmpeg `-progress`, but was
   not worth the parsing surface for Phase 2.
-- No new dependencies; `internal/job` is pure Go and fully hermetically tested.
+- No new dependencies; `internal/job` is pure Go and fully hermetically tested. (ADR-0012 replaced it with nlink-jp/mcptool's `job`.)

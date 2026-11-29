@@ -13,12 +13,8 @@ and concatenates them with ffmpeg.
 main.go                     → cmd.Execute
 cmd/                        cobra: serve (default) / doctor / version
 internal/
-  transport/                holds stdin / stdout (framing is nlink-jp/mcp's)
-  mcpserver/                thin layer over nlink-jp/mcp's server.ToolServer
-                            (both MCP eras; ADR-0011): registration,
-                            RawResult sentinel for rich content; in-process Call
   logging/                  slog to stderr (+ optional rotated file)
-  toolerr/                  structured {code,message,details} tool errors
+  toolerr/                  the error codes; the error is mcptool's (ADR-0012)
   config/                   sectioned TOML, strict decode, ~ expansion
   workspace/                os.Root-contained per-deck dirs; agent-prepared roots
   manifest/                 page manifest JSONL parser (Page)
@@ -87,8 +83,10 @@ Tool errors are `toolerr.Error{code, message, details}`. `errors.Is` matches by
   `Runner` that returns a canned duration for ffprobe and materializes the
   output file for ffmpeg.
 - **Pure-function** — arg builders and the manifest parser are tested directly.
-- **In-process tool tests** — `mcpserver.Server.Call` invokes a tool by name,
-  so `tools` tests exercise the real handler path (including work_dir and
-  symlink rejection) without stdio framing.
+- **In-process tool tests** — the tests call `(*Deps).master` and
+  `(*Deps).checkJob` with a decoded struct (`callTool`), so `tools` tests
+  exercise the real handler path (including work_dir and symlink rejection)
+  without stdio framing; the served path (argument decoding, `_meta`, probes)
+  runs through mcptool's `tooltest` (ADR-0012).
 - **Real ffmpeg** — validated manually on darwin (differently-sized slides
   letter/pillar-boxed onto 1920×1080; 1s + 2s audio → ~3s MP4).
