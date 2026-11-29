@@ -214,3 +214,26 @@ func TestPlaceFileReplacesLinksItFinds(t *testing.T) {
 		}
 	}
 }
+
+// A workspace file the kernel will not give is workspace_failed to a client
+// — it reached the client with no code before — and a missing one is that
+// and still fs.ErrNotExist for errors.Is.
+func TestRootErrorsCarryACode(t *testing.T) {
+	w := &Workspace{}
+	for _, c := range []struct {
+		err      error
+		notExist bool
+	}{
+		{fs.ErrNotExist, true},
+		{fs.ErrPermission, false},
+	} {
+		err := w.rootErr("write", "output/x.mp4", c.err)
+		var te *mcptool.Error
+		if !errors.As(err, &te) || te.Code != "workspace_failed" {
+			t.Errorf("%v: %v is not workspace_failed", c.err, err)
+		}
+		if errors.Is(err, fs.ErrNotExist) != c.notExist {
+			t.Errorf("%v: errors.Is(fs.ErrNotExist) = %v", c.err, !c.notExist)
+		}
+	}
+}

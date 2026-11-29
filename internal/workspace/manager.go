@@ -123,11 +123,29 @@ func (w *Workspace) rootErr(op, rel string, err error) error {
 	// not the two servers that share a workspace with each other. It stays an
 	// fs.ErrNotExist for errors.Is.
 	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s %q: not found — looked for %s. Paths are relative to the workspace, "+
+		return &notFoundError{msg: fmt.Sprintf("%s %q: not found — looked for %s. Paths are relative to the workspace, "+
 			"which is <work_dir>/<workspace_id>/: write the file there with your own file tools "+
-			"and pass the name it has inside the workspace: %w", op, rel, w.Path(rel), fs.ErrNotExist)
+			"and pass the name it has inside the workspace", op, rel, w.Path(rel))}
 	}
-	return err
+	// Anything else the kernel says about a workspace file is the workspace
+	// failing, not the server: it reached the client with no code
+	// (internal_error) before.
+	return mcptool.Errorf(toolerr.CodeWorkspaceFailed, "%s %q: %v", op, rel, err)
+}
+
+// notFoundError is a workspace file that is not there: still fs.ErrNotExist
+// for errors.Is, and workspace_failed to a client (mcptool reads it with
+// errors.As), where it had no code.
+type notFoundError struct{ msg string }
+
+func (e *notFoundError) Error() string { return e.msg + ": " + fs.ErrNotExist.Error() }
+func (e *notFoundError) Unwrap() error { return fs.ErrNotExist }
+func (e *notFoundError) As(target any) bool {
+	t, ok := target.(**mcptool.Error)
+	if ok {
+		*t = mcptool.NewError(toolerr.CodeWorkspaceFailed, e.msg)
+	}
+	return ok
 }
 
 // ReadFile reads a workspace-relative file with symlink containment.
