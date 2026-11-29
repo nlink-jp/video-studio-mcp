@@ -148,8 +148,9 @@ One line per page, in order:
 
 Call video-studio's `master` with `work_dir`, `workspace_id`, `manifest_path`
 (`video.jsonl`), the canvas from step 0, and the caption switches. For more than
-a few pages, pass `async: true` and poll `check_job` with the `job_id` until the
-job is done.
+a few pages, pass `async: true` and poll `check_job` with the `job_id` while its
+`state` is `running`; stop when it is `done` (the result is there), `failed` or
+`cancelled` (read `error`, fix, and call `master` again).
 
 Then read the result against what you asked for: `pages` is the page count,
 `duration_seconds` is the sum of the page audio, `chapters`, `captions_burned`,

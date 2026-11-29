@@ -70,12 +70,11 @@ picks from a file's contents, are recorded in ADR-0009 and not closed here.
 
 ## Error model
 
-Tool errors are `toolerr.Error{code, message, details}`. `errors.Is` matches by
-`code`, so sentinels compose regardless of message. Codes: `invalid_arguments`,
-`missing_argument`, `invalid_workspace_id`, `path_not_allowed`,
-`invalid_manifest`, `manifest_incomplete`, `probe_failed`, `ffmpeg_failed`,
-`ffmpeg_not_found`, `workspace_failed`. The recovery table in
-`internal/tools/usage.md` is coherence-tested against these.
+Tool errors are nlink-jp/mcptool's `{code, message, details}` (ADR-0012);
+`internal/toolerr` holds the codes only, and `errors.Is` matches by `code`.
+The codes are `toolerr`'s constants, plus mcptool's `internal_error` for a
+failure nothing classified. The recovery table in `internal/tools/usage.md` is
+tested to name every one of them, read from the source.
 
 ## Testing strategy
 

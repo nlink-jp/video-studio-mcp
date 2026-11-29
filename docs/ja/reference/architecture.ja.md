@@ -67,12 +67,10 @@ concat-copy は単純・ページ数に線形・堅牢。N 入力の単一 filte
 
 ## エラーモデル
 
-ツールエラーは `toolerr.Error{code, message, details}`。`errors.Is` は `code`
-で一致するので、メッセージに関わらずセンチネルが機能する。コード:
-`invalid_arguments`, `missing_argument`, `invalid_workspace_id`,
-`path_not_allowed`, `invalid_manifest`, `manifest_incomplete`, `probe_failed`,
-`ffmpeg_failed`, `ffmpeg_not_found`, `workspace_failed`。
-`internal/tools/usage.md` のリカバリ表はこれらと整合性テストされる。
+ツールエラーは nlink-jp/mcptool の `{code, message, details}`（ADR-0012）。
+`internal/toolerr` はコードだけを持ち、`errors.Is` は `code` で一致する。
+コードは `toolerr` の定数と、分類できない失敗の mcptool の `internal_error`。
+`internal/tools/usage.md` のリカバリ表は、ソースから読んだその全部を挙げることを試験する。
 
 ## テスト戦略
 

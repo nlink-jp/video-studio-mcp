@@ -29,7 +29,7 @@
 
 - **破壊的。** `workspace_root` を送る呼び出しは新しい名前を告げて拒否される
 - `~/.video-studio` は使われなくなる（既存の中身はそのまま）
-- `internal/workdir` はフリート内の他サーバーと同一ファイル
+- `internal/workdir` はフリート内の他サーバーと同一ファイル*（ADR-0009 で判定は nlink-jp/pathguard に、ADR-0012 でアダプタは nlink-jp/mcptool の `workdir` に移った。`internal/workdir` はもう無い。）*
 
 ## 参照
 

@@ -17,7 +17,7 @@ gem-agent・lagent と同じものを 1 つ持つ。
 ## Decision
 
 - `github.com/nlink-jp/pathguard` v0.1.0 を依存に加える。この org の外のコードは入らない。
-- `internal/workdir` は**薄いアダプタ**にする。持つのは次だけ:
+- `internal/workdir` は**薄いアダプタ**にする*（ADR-0012 で置き換えた、2026-11-29: アダプタは nlink-jp/mcptool の `workdir` になった）*。持つのは次だけ:
   - リクエストの `_meta` を文脈から取り出して `pathguard/workdir` の `Resolve` に渡すこと、
   - その `*workdir.Error` を `toolerr` の同じ code・message・details に移すこと、
   - `NewResolver(serverDirs...)` —— このサーバー自身のディレクトリ（今は設定ディレクトリ

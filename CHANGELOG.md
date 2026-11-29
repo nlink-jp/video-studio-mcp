@@ -39,6 +39,12 @@ All notable changes to this project are documented here. The format follows
 - A whitespace-only `workspace_id`, `manifest_path` or `job_id` passed the
   empty check.
 - `workspace_failed` was returned but missing from the manual's error table.
+- A workspace file that could not be opened or written (or was missing at
+  render time) came back with no code; it is `workspace_failed`.
+- The canvas had no upper bound: `width: 40000, height: 40000` with a
+  caption allocated about 6.4 GB inside the server. It is at most 8192 a side.
+- A `check_job` right after `master async:true` could answer an undocumented
+  `queued`; it answers `running`, as before.
 - An error with no code came back as plain text, and a result that could
   not be encoded as a JSON-RPC error. Both are `internal_error`.
 

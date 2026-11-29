@@ -102,6 +102,14 @@ These changes are one commit: all of them follow from replacing the shell with m
 - `workspace_failed` was returned but missing from the manual's error table. The row is added, and the table's test reads every code from `toolerr`'s source.
 - An error with no code came back as plain text, and a result that could not be encoded as a JSON-RPC error. Both are `internal_error`.
 
+Found by the independent verification of this migration (fixed in the same release):
+
+- `Unbounded`'s `Submit` records the job `queued` and starts it in another goroutine, so a `check_job` right after the submission could answer an undocumented `queued` (it was `running` from the submission). `statusOf` answers `queued` as `running`.
+- A workspace file that could not be opened or written came back with no code (`internal_error` from a synchronous render, `render_failed` from an async one). It is `workspace_failed`; a missing file is `workspace_failed` too and still `fs.ErrNotExist` for `errors.Is` (present before the migration).
+- The canvas had no upper bound: `width: 40000, height: 40000` with a caption allocated about 6.4 GB inside the server for the caption canvas alone. It is bounded at 8192 a side, the page images' own bound (present before the migration).
+- The job manager was given no logger, so a render's panic stack went to stderr, not the configured log file. `NewJobs(logger)` passes it.
+- Note: `cancelled` and `shutting_down` happen only at the server's end, after stdin closed; on this stdio server no call can read them. They are fixed so the record is right; no client sees that answer.
+
 ## Consequences
 
 - `internal/tools` keeps only the tools, their checks and the assembly of `check_job`'s answer; `internal/toolerr` only the code constants.

@@ -20,7 +20,7 @@ lagent's.
 
 - Depend on `github.com/nlink-jp/pathguard` v0.1.0. No code from outside this organization comes
   with it.
-- `internal/workdir` becomes a **thin adapter**. It keeps only:
+- `internal/workdir` becomes a **thin adapter** *(replaced by ADR-0012, 2026-11-29: the adapter is nlink-jp/mcptool's `workdir`)*. It keeps only:
   - taking the request's `_meta` from the context and passing it to `pathguard/workdir`'s `Resolve`,
   - moving that `*workdir.Error` onto `toolerr` with the same code, message and details,
   - `NewResolver(serverDirs...)` — passing this server's own directories (today only its config

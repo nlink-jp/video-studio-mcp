@@ -100,6 +100,14 @@ mcptool の移行の方針（`docs/ja/migration.ja.md`、v0.1.6 まで）に従�
 - `workspace_failed` を返すのに、説明書の誤りの表に無かった。行を足し、表の試験を `toolerr` のソースから全部のコードを読む形にした。
 - コードを持たない誤りが平文で、書き出せない結果が JSON-RPC の誤りで返っていた。`internal_error` にした。
 
+この移行の独立検証で見つかったもの（同じ版で直す）:
+
+- `Unbounded` の `Submit` は、ジョブを `queued` と記録してから別の流れで始める。そのため、投げた直後の `check_job` が、説明していない `queued` を返しえた（以前は投げたときから `running`）。`statusOf` で `queued` を `running` と答える。
+- ワークスペースのファイルを開けない・書けない誤りが、コードを持たずに返っていた（同期の描画で `internal_error`、非同期で `render_failed`）。`workspace_failed` にする。無いファイルは、`errors.Is(fs.ErrNotExist)` のまま `workspace_failed` も持つ（移行の前からあった）。
+- 描画の幅・高さに上限が無く、`width: 40000, height: 40000` に字幕を付けると、字幕の画布だけでサーバの中に約 6.4 GB を確保した。1 辺 8192 までにする（ページの画像と同じ上限。移行の前からあった）。
+- ジョブの管理にログを渡しておらず、描画の panic の stack が設定のログファイルではなく stderr に出た。`NewJobs(logger)` で渡す。
+- 補足: `cancelled` と `shutting_down` は、サーバの終わり（標準入力が閉じた後）にしか起きない。stdio のこのサーバでは、それを読める呼び出しは無い。記録として正しく残すために直したもので、利用者がその答えを見ることはない。
+
 ## Consequences
 
 - `internal/tools` に残るのは、ツール、その検査、`check_job` の答えの組み立てだけになる。`internal/toolerr` には、コードの定数だけが残る。

@@ -33,7 +33,7 @@ belongs to the caller rather than to this server.
 
 - **Breaking.** A call sending `workspace_root` is refused with the new name.
 - `~/.video-studio` stops being used; anything already there is left alone.
-- `internal/workdir` is byte-identical to the copies in the rest of the fleet.
+- `internal/workdir` is byte-identical to the copies in the rest of the fleet. *(ADR-0009 moved the judgement to nlink-jp/pathguard and ADR-0012 the adapter to nlink-jp/mcptool's `workdir`; `internal/workdir` is gone.)*
 
 ## References
 
