@@ -69,3 +69,17 @@ func TestRemovedWorkspaceDirIsRejectedByName(t *testing.T) {
 		}
 	}
 }
+
+// The canvas is bounded at 8192 a side: a caption is drawn on a canvas this
+// size inside the server, and 40000x40000 allocated 6.4 GB.
+func TestTheCanvasIsBounded(t *testing.T) {
+	v := Default().Video
+	v.Width, v.Height = 8192, 8192
+	if err := v.Validate(); err != nil {
+		t.Errorf("8192x8192: %v", err)
+	}
+	v.Width = 8194
+	if err := v.Validate(); err == nil {
+		t.Error("8194 wide was accepted")
+	}
+}

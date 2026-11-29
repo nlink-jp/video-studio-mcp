@@ -136,6 +136,11 @@ func (v VideoConfig) Validate() error {
 	if v.Width < 16 || v.Height < 16 {
 		return fmt.Errorf("width/height must be >= 16, got %dx%d", v.Width, v.Height)
 	}
+	// A caption is drawn on a canvas this size inside the server: 40000x40000
+	// allocated 6.4 GB. 8192 is the page images' own bound.
+	if v.Width > maxCanvas || v.Height > maxCanvas {
+		return fmt.Errorf("width/height must be <= %d, got %dx%d", maxCanvas, v.Width, v.Height)
+	}
 	// yuv420p requires even dimensions.
 	if v.Width%2 != 0 || v.Height%2 != 0 {
 		return fmt.Errorf("width/height must be even, got %dx%d", v.Width, v.Height)
@@ -157,6 +162,10 @@ func (v VideoConfig) Validate() error {
 	}
 	return nil
 }
+
+// maxCanvas bounds the output canvas on each side, as master bounds a page
+// image (8192x8192).
+const maxCanvas = 8192
 
 // maxFadeSeconds bounds fade_seconds. Half of it is the longest fade any page
 // can actually receive (the per-page clamp keeps half of each page at full

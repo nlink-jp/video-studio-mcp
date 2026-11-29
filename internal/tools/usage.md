@@ -118,7 +118,7 @@ ignored — there is no next page. The result reports `fades_applied` (boundarie
 rendered as a fade). Audio is never faded.
 
 **Canvas override**: pass `width`/`height`/`fps` to override the output size for
-one render (dimensions must be even and ≥16). Produce the same deck as `16:9`
+one render (dimensions must be even, from 16 to 8192). Produce the same deck as `16:9`
 (1920×1080), `9:16` vertical (1080×1920), or `1:1` (1080×1080) without changing
 server config. Images are always letter/pillar-boxed to fit, so mixed source
 sizes never distort.

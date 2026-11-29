@@ -152,7 +152,7 @@ link; the limits are listed in [ADR-0009](docs/en/adr/0009-pathguard.md).
 ### Output size / aspect
 
 The canvas defaults to the server's `[video]` config (1920×1080). Override it
-per render with `width`/`height`/`fps` (even dimensions ≥16) to produce the same
+per render with `width`/`height`/`fps` (even dimensions, 16–8192) to produce the same
 deck as **16:9** (1920×1080), **9:16** vertical (1080×1920), or **1:1**
 (1080×1080) — useful for social distribution. Images are always
 letter/pillar-boxed to fit. The per-page intermediates are made in a private
