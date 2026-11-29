@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
 )
 
@@ -76,17 +78,17 @@ func Parse(data []byte) ([]Page, error) {
 		pages = append(pages, p)
 	}
 	if err := sc.Err(); err != nil {
-		return nil, toolerr.Newf(toolerr.CodeInvalidManifest, "read manifest: %v", err)
+		return nil, mcptool.Errorf(toolerr.CodeInvalidManifest, "read manifest: %v", err)
 	}
 	if len(errs) > 0 {
-		return nil, toolerr.New(toolerr.CodeInvalidManifest, "manifest has invalid pages").
+		return nil, mcptool.NewError(toolerr.CodeInvalidManifest, "manifest has invalid pages").
 			WithDetails(map[string]any{
 				"errors":           errs,
 				"errors_truncated": len(errs) >= maxReportedErrors,
 			})
 	}
 	if len(pages) == 0 {
-		return nil, toolerr.New(toolerr.CodeInvalidManifest, "manifest is empty (no pages)")
+		return nil, mcptool.NewError(toolerr.CodeInvalidManifest, "manifest is empty (no pages)")
 	}
 	return pages, nil
 }

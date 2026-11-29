@@ -1,15 +1,17 @@
 package cmd
 
 import (
-	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
 
+	"github.com/nlink-jp/mcptool/workdir"
+	"github.com/nlink-jp/pathguard"
+	pgwd "github.com/nlink-jp/pathguard/workdir"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/config"
 	"github.com/nlink-jp/video-studio-mcp/internal/master"
 	"github.com/nlink-jp/video-studio-mcp/internal/tools"
-	"github.com/nlink-jp/video-studio-mcp/internal/workdir"
 	"github.com/nlink-jp/video-studio-mcp/internal/workspace"
 )
 
@@ -18,16 +20,20 @@ import (
 // impossible for a tool added later to forget: no tool constructs a Resolver
 // of its own, they all read Deps.WorkDir.
 //
-// ctx is the server-lifetime context: async renders outlive the tool call
-// that started them but must stop on shutdown.
-func newToolDeps(ctx context.Context, cfg *config.Config, logger *slog.Logger) *tools.Deps {
+// The async renders run under the job manager's own ctx (mcptool/job), which
+// serve.Run stops on the server's way out.
+func newToolDeps(cfg *config.Config, logger *slog.Logger) *tools.Deps {
 	wd := workDirResolver()
 	return &tools.Deps{
-		Cfg:     cfg,
-		WS:      workspace.NewManager(wd.CheckBeneath, wd.LocalPath),
+		Cfg: cfg,
+		// workspace judges a file by the reason's sentence alone.
+		WS: workspace.NewManager(wd.CheckBeneath, func(raw, resolved string) string {
+			_, why := wd.LocalPath(raw, resolved)
+			return why
+		}),
 		WorkDir: wd,
 		Runner:  master.ExecRunner{},
-		JobCtx:  ctx,
+		Jobs:    tools.NewJobs(),
 		Logger:  logger,
 	}
 }
@@ -41,8 +47,16 @@ func newToolDeps(ctx context.Context, cfg *config.Config, logger *slog.Logger) *
 // directory as its workspace root and have ffmpeg write segments, concat lists
 // and the rendered MP4 in among our own configuration, on a model's say-so.
 func workDirResolver() workdir.Resolver {
-	return workdir.NewResolver(serverOwnedDirs()...)
+	var protected []pathguard.Place
+	for _, d := range serverOwnedDirs() {
+		protected = append(protected, pathguard.ServerDir(d, ""))
+	}
+	return workdir.New(pgwd.Options{Protected: protected, RequiredHint: workDirRequiredHint})
 }
+
+// workDirRequiredHint is this server's sentence for work_dir_required: why
+// the directory has to be one the caller can read back.
+const workDirRequiredHint = "Results come back as paths, and a path you cannot open is worth nothing."
 
 // serverOwnedDirs lists this server's own config and state directories.
 //

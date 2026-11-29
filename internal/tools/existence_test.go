@@ -1,22 +1,17 @@
 package tools
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/nlink-jp/video-studio-mcp/internal/config"
-	"github.com/nlink-jp/video-studio-mcp/internal/mcpserver"
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
-	"github.com/nlink-jp/video-studio-mcp/internal/transport"
-	"github.com/nlink-jp/video-studio-mcp/internal/workdir"
-	"github.com/nlink-jp/video-studio-mcp/internal/workspace"
 )
 
 // Whether a file exists is never the difference between two answers. The
@@ -47,18 +42,18 @@ func TestExistenceIsNotRevealed(t *testing.T) {
 	writeFileAt(t, filepath.Join(ws, "ok.png"), pngImage)
 	writeFileAt(t, filepath.Join(ws, "ok.wav"), "aud")
 
-	srv := serverWithDir(t, server)
+	d := testDeps(t, server)
 	async := false
 	answer := func(manifest, page string) string {
 		if page != "" {
 			writeFileAt(t, filepath.Join(ws, "deck.jsonl"), page+"\n")
 		}
 		raw, _ := json.Marshal(map[string]any{"work_dir": work, "workspace_id": "ws", "manifest_path": manifest, "async": async})
-		_, err := srv.Call(context.Background(), "master", raw)
+		_, err := callTool(t, d.master, raw)
 		if err == nil {
 			return "accepted"
 		}
-		var te *toolerr.Error
+		var te *mcptool.Error
 		if !errors.As(err, &te) {
 			return "untyped: " + err.Error()
 		}
@@ -112,19 +107,6 @@ func TestExistenceIsNotRevealed(t *testing.T) {
 	if a := answer("deck.jsonl", `{"image":"ok.png","audio":"ok.wav"}`); a != "accepted" {
 		t.Errorf("an ordinary deck: %s", a)
 	}
-}
-
-// serverWithDir is newHarness's server with this server's own directory at dir.
-func serverWithDir(t *testing.T, dir string) *mcpserver.Server {
-	t.Helper()
-	cfg := config.Default()
-	cfg.Video.FFmpegPath = "/bin/ls"
-	cfg.Video.FFprobePath = "/bin/ls"
-	resolver := workdir.NewResolver(dir)
-	srv := mcpserver.New("video-studio-mcp", "test",
-		transport.NewStdioTransport(strings.NewReader(""), io.Discard), nil)
-	Register(srv, &Deps{Cfg: cfg, WS: workspace.NewManager(resolver.CheckBeneath, resolver.LocalPath), WorkDir: resolver, Runner: fakeRunner{}})
-	return srv
 }
 
 func realDir(t *testing.T, d string) string {

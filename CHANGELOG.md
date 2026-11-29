@@ -6,6 +6,47 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The MCP tools run on the organization's tool-conventions module,
+  nlink-jp/mcptool** (ADR-0012, organization ADR-031): arguments are decoded
+  before a tool runs, the server is run by mcptool's `serve.Run`, the async
+  renders by mcptool's job manager, the work_dir resolver is mcptool's, and
+  the error type is mcptool's. What a client sees:
+  - **Argument errors name the argument** in `details.argument`.
+    `workspace_id`, `manifest_path` or `job_id` left out (or `null`) is
+    `missing_argument`, worded `missing required argument "…"`; an empty or
+    whitespace-only one is `invalid_arguments` (an empty one was
+    `missing_argument`). A render override out of range names the override.
+  - An unknown name, a name in another case or a wrong type is worded
+    `unknown argument "…"` / `argument "…" must be …`.
+  - **A cancelled async render is `cancelled`** (it was `failed`); at most
+    128 renders are live (`too_many_jobs` beyond), and a render submitted
+    during shutdown is `shutting_down`.
+  - `<`, `>` and `&` arrive unescaped in results and error texts. The values
+    are the same.
+  - With several problems in one call, the first one reported may change
+    (unknown → missing → type); a required argument left out is reported
+    before a missing work directory.
+  - The `work_dir_required` message is unchanged.
+
+### Fixed
+
+- A name in another case was accepted as the declared one. It is refused as
+  an unknown argument.
+- A cancelled async render was recorded as failed, and there was no limit on
+  live renders.
+- A whitespace-only `workspace_id`, `manifest_path` or `job_id` passed the
+  empty check.
+- `workspace_failed` was returned but missing from the manual's error table.
+- An error with no code came back as plain text, and a result that could
+  not be encoded as a JSON-RPC error. Both are `internal_error`.
+
+### Dependencies
+
+- `github.com/nlink-jp/mcptool` v0.1.6 is added; `github.com/nlink-jp/mcp`
+  becomes v0.4.0 (mcptool requires it).
+
 ## [0.8.0] - 2026-11-28
 
 ### Added

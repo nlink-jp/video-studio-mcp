@@ -7,19 +7,16 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/signal"
 	"path/filepath"
-	"syscall"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/serve"
 	"github.com/spf13/cobra"
 
 	"github.com/nlink-jp/video-studio-mcp/internal/config"
-	"github.com/nlink-jp/video-studio-mcp/internal/job"
 	"github.com/nlink-jp/video-studio-mcp/internal/logging"
-	"github.com/nlink-jp/video-studio-mcp/internal/mcpserver"
 	"github.com/nlink-jp/video-studio-mcp/internal/tools"
-	"github.com/nlink-jp/video-studio-mcp/internal/transport"
 )
 
 var serveCmd = &cobra.Command{
@@ -43,47 +40,57 @@ func runServe(cmd *cobra.Command, args []string) error {
 		defer logFile.Close()
 	}
 
-	ctx, cancel := notifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer cancel()
-
-	tr := transport.NewStdioTransport(serveStdin, serveStdout)
-	srv := mcpserver.New("video-studio-mcp", Version, tr, logger)
-	srv.SetInstructions(tools.Instructions)
-	// Async renders run under a ctx of their own beneath the server's,
-	// cancelled and drained once Serve returns (drainJobs).
-	jobCtx, cancelJobs := context.WithCancel(ctx)
-	deps := newToolDeps(jobCtx, cfg, logger)
-	deps.Jobs = job.NewManager()
-	tools.Register(srv, deps)
-
+	srv, deps, err := newServer(cfg, logger)
+	if err != nil {
+		return err
+	}
 	logger.Info("serving MCP over stdio", "version", Version)
-	// Serve returns nil for EOF and for a signal's cancellation.
-	err = srv.Serve(ctx)
-	drainJobs(cancelJobs, deps.Jobs, logger)
-	return err
+	// serve.Run cancels the server's ctx on SIGINT and SIGTERM and returns
+	// nil for EOF and for the signal. On its way out it stops the async
+	// renders and waits up to jobDrain for them to unwind, so each kills its
+	// ffmpeg and sweeps its private directory before the process exits; a
+	// client that closed stdin can no longer collect a result, so EOF stops
+	// them as a signal does (ADR-0012).
+	return serve.Run(context.Background(), srv, serveOptions(deps, logger))
 }
 
-// jobDrain bounds how long the server waits, on its way out, for cancelled
-// renders to unwind.
-const jobDrain = 30 * time.Second
-
-// drainJobs cancels the async renders and waits for them to unwind, so each
-// kills its ffmpeg and sweeps its private directory before the process exits.
-// A client that closed stdin can no longer collect a render's result, so EOF
-// cancels them as a signal does.
-func drainJobs(cancel context.CancelFunc, jobs interface{ Wait(time.Duration) bool }, logger *slog.Logger) {
-	cancel()
-	if !jobs.Wait(jobDrain) {
-		logger.Warn("cancelled renders did not finish within the drain bound", "bound", jobDrain)
+// serveOptions are serve.Run's options: the process's streams, the async
+// renders as the background work to stop and drain, and the drain bound.
+func serveOptions(deps *tools.Deps, logger *slog.Logger) serve.Options {
+	return serve.Options{
+		Stdin:        serveStdin,
+		Stdout:       serveStdout,
+		Background:   []serve.Background{deps.Jobs},
+		DrainTimeout: jobDrain,
+		Logger:       logger,
 	}
 }
 
-// notifyContext is signal.NotifyContext, and serveStdin and serveStdout the
-// process's streams; tests stand in for them.
+// newServer is the one place the MCP server is built: mcptool's defaults
+// (one call at a time, a queue of 256) are the values this server always ran
+// with (ADR-0011, ADR-0012).
+func newServer(cfg *config.Config, logger *slog.Logger) (*mcptool.Server, *tools.Deps, error) {
+	srv, err := mcptool.New(mcptool.Info{Name: "video-studio-mcp", Version: Version, Instructions: tools.Instructions},
+		mcptool.Options{Logger: logger})
+	if err != nil {
+		return nil, nil, err
+	}
+	deps := newToolDeps(cfg, logger)
+	if err := tools.Register(srv, deps); err != nil {
+		return nil, nil, err
+	}
+	return srv, deps, nil
+}
+
+// jobDrain bounds how long the server waits, on its way out, for stopped
+// renders to unwind.
+const jobDrain = 30 * time.Second
+
+// serveStdin and serveStdout are the process's streams; tests stand in for
+// them.
 var (
-	notifyContext           = signal.NotifyContext
-	serveStdin    io.Reader = os.Stdin
-	serveStdout   io.Writer = os.Stdout
+	serveStdin  io.Reader = os.Stdin
+	serveStdout io.Writer = os.Stdout
 )
 
 // resolveConfig loads the explicit config path, or searches the default

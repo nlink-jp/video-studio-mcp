@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/caption"
 	"github.com/nlink-jp/video-studio-mcp/internal/config"
 	"github.com/nlink-jp/video-studio-mcp/internal/manifest"
@@ -145,11 +147,11 @@ func imageDecoder(ws *workspace.Workspace, rel string) (string, error) {
 // looped for the audio's length), and concatenates the segments into one MP4.
 func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestStem string, pages []manifest.Page, opts Options) (Result, error) {
 	if _, err := exec.LookPath(m.Cfg.FFmpegPath); err != nil {
-		return Result{}, toolerr.Newf(toolerr.CodeFFmpegNotFound,
+		return Result{}, mcptool.Errorf(toolerr.CodeFFmpegNotFound,
 			"ffmpeg not found at %q — install it (brew install ffmpeg) or set video.ffmpeg_path", m.Cfg.FFmpegPath)
 	}
 	if _, err := exec.LookPath(m.Cfg.FFprobePath); err != nil {
-		return Result{}, toolerr.Newf(toolerr.CodeFFmpegNotFound,
+		return Result{}, mcptool.Errorf(toolerr.CodeFFmpegNotFound,
 			"ffprobe not found at %q — it ships with ffmpeg; install it or set video.ffprobe_path", m.Cfg.FFprobePath)
 	}
 
@@ -203,7 +205,7 @@ func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestSte
 		// the decoder ffmpeg is told to use, whatever the extension says.
 		codec, err := imageDecoder(ws, imgRel)
 		if err != nil {
-			return Result{}, toolerr.Newf(toolerr.CodeInvalidManifest,
+			return Result{}, mcptool.Errorf(toolerr.CodeInvalidManifest,
 				"page %d: image %q is not a PNG or JPEG image that can be read (%v)", i+1, p.Image, err).
 				WithDetails(map[string]any{"page": i + 1, "image": p.Image})
 		}
@@ -217,7 +219,7 @@ func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestSte
 		})
 	}
 	if len(missing) > 0 {
-		return Result{}, toolerr.Newf(toolerr.CodeManifestIncomplete,
+		return Result{}, mcptool.Errorf(toolerr.CodeManifestIncomplete,
 			"%d page(s) reference an image or audio file missing from the workspace — place the assets, then retry", len(missing)).
 			WithDetails(map[string]any{"missing": missing})
 	}
@@ -250,12 +252,12 @@ func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestSte
 	// the workspace, with their formats pinned.
 	priv, err := privateDir()
 	if err != nil {
-		return Result{}, toolerr.Newf(toolerr.CodeWorkspaceFailed, "make a private render directory: %v", err)
+		return Result{}, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "make a private render directory: %v", err)
 	}
 	defer func() { _ = os.RemoveAll(priv) }()
 	tmpRel := filepath.Join(workspace.DirOutput, "tmp")
 	if err := ws.RemoveAll(tmpRel); err != nil {
-		return Result{}, toolerr.Newf(toolerr.CodeWorkspaceFailed, "clean tmp: %v", err)
+		return Result{}, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "clean tmp: %v", err)
 	}
 	var kept []string // intermediates to copy into output/tmp when asked to keep them
 	// On every way out, success or failure, before the private directory goes
@@ -285,12 +287,12 @@ func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestSte
 		if opts.Captions && strings.TrimSpace(items[i].caption) != "" {
 			png, err := caption.Render(m.Caption, items[i].caption, m.Cfg.Width, m.Cfg.Height)
 			if err != nil {
-				return Result{}, toolerr.Newf(toolerr.CodeCaptionFailed, "render caption for page %d: %v", i+1, err)
+				return Result{}, mcptool.Errorf(toolerr.CodeCaptionFailed, "render caption for page %d: %v", i+1, err)
 			}
 			name := fmt.Sprintf("cap_%03d.png", i+1)
 			capPath = filepath.Join(priv, name)
 			if err := os.WriteFile(capPath, png, 0o600); err != nil {
-				return Result{}, toolerr.Newf(toolerr.CodeWorkspaceFailed, "write caption: %v", err)
+				return Result{}, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "write caption: %v", err)
 			}
 			kept = append(kept, name)
 			captionsBurned++
@@ -328,11 +330,11 @@ func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestSte
 	// 5. Concat list, in the private directory.
 	list, err := concatList(segPaths)
 	if err != nil {
-		return Result{}, toolerr.New(toolerr.CodePathNotAllowed, err.Error())
+		return Result{}, mcptool.NewError(toolerr.CodePathNotAllowed, err.Error())
 	}
 	listPath := filepath.Join(priv, "concat.txt")
 	if err := os.WriteFile(listPath, []byte(list), 0o600); err != nil {
-		return Result{}, toolerr.Newf(toolerr.CodeWorkspaceFailed, "write concat list: %v", err)
+		return Result{}, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "write concat list: %v", err)
 	}
 	kept = append(kept, "concat.txt")
 
@@ -344,7 +346,7 @@ func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestSte
 		chapterCount = len(chapters)
 		metadataPath = filepath.Join(priv, "ffmetadata.txt")
 		if err := os.WriteFile(metadataPath, []byte(ffmetadata(chapters)), 0o600); err != nil {
-			return Result{}, toolerr.Newf(toolerr.CodeWorkspaceFailed, "write chapters: %v", err)
+			return Result{}, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "write chapters: %v", err)
 		}
 		kept = append(kept, "ffmetadata.txt")
 	}
@@ -360,7 +362,7 @@ func (m *Master) Build(ctx context.Context, ws *workspace.Workspace, manifestSte
 		if cues > 0 {
 			subtitlePath = filepath.Join(priv, "captions.srt")
 			if err := os.WriteFile(subtitlePath, []byte(srtText), 0o600); err != nil {
-				return Result{}, toolerr.Newf(toolerr.CodeWorkspaceFailed, "write subtitles: %v", err)
+				return Result{}, mcptool.Errorf(toolerr.CodeWorkspaceFailed, "write subtitles: %v", err)
 			}
 			kept = append(kept, "captions.srt")
 		}
@@ -455,13 +457,13 @@ func pageChapters(items []resolved) []Chapter {
 // master tool calls it on the call, and Build again before any spawn.
 func CheckNames(ws *workspace.Workspace, pages []manifest.Page) error {
 	if strings.Contains(ws.BaseDir, "%") {
-		return toolerr.Newf(toolerr.CodePathNotAllowed,
+		return mcptool.Errorf(toolerr.CodePathNotAllowed,
 			"the workspace path %q contains %%, which ffmpeg reads as a pattern over other files; use a work_dir without it", ws.BaseDir)
 	}
 	for _, p := range pages {
 		for _, name := range []string{p.Image, p.Audio} {
 			if strings.Contains(name, "%") {
-				return toolerr.Newf(toolerr.CodePathNotAllowed,
+				return mcptool.Errorf(toolerr.CodePathNotAllowed,
 					"%q contains %%, which ffmpeg reads as a pattern over other files; rename the file", name)
 			}
 		}
@@ -477,7 +479,7 @@ func verifyFile(ws *workspace.Workspace, rel string) (bool, error) {
 	if err == nil {
 		return true, nil
 	}
-	if errors.Is(err, toolerr.New(toolerr.CodePathNotAllowed, "")) {
+	if errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) {
 		return false, err
 	}
 	return false, nil
@@ -491,16 +493,16 @@ func (m *Master) probeDuration(ctx context.Context, audioPath string) (float64, 
 		return 0, ctxErr
 	}
 	if err != nil && code <= 0 {
-		return 0, toolerr.Newf(toolerr.CodeProbeFailed, "ffprobe did not start: %v", err)
+		return 0, mcptool.Errorf(toolerr.CodeProbeFailed, "ffprobe did not start: %v", err)
 	}
 	if code != 0 {
-		return 0, toolerr.Newf(toolerr.CodeProbeFailed, "ffprobe exited with code %d", code).
+		return 0, mcptool.Errorf(toolerr.CodeProbeFailed, "ffprobe exited with code %d", code).
 			WithDetails(map[string]any{"exit_code": code, "stderr_tail": tail(stderr)})
 	}
 	s := strings.TrimSpace(string(stdout))
 	dur, perr := strconv.ParseFloat(s, 64)
 	if perr != nil || dur <= 0 {
-		return 0, toolerr.Newf(toolerr.CodeProbeFailed,
+		return 0, mcptool.Errorf(toolerr.CodeProbeFailed,
 			"could not read a positive audio duration from ffprobe output %q", s)
 	}
 	return dur, nil
@@ -514,10 +516,10 @@ func (m *Master) runFFmpeg(ctx context.Context, args []string) error {
 		return ctxErr
 	}
 	if err != nil && code <= 0 {
-		return toolerr.Newf(toolerr.CodeFFmpegFailed, "ffmpeg did not start: %v", err)
+		return mcptool.Errorf(toolerr.CodeFFmpegFailed, "ffmpeg did not start: %v", err)
 	}
 	if code != 0 {
-		return toolerr.Newf(toolerr.CodeFFmpegFailed, "ffmpeg exited with code %d", code).
+		return mcptool.Errorf(toolerr.CodeFFmpegFailed, "ffmpeg exited with code %d", code).
 			WithDetails(map[string]any{
 				"exit_code":   code,
 				"stderr_tail": tail(stderr),

@@ -15,7 +15,7 @@ var retiredWorkDirNames = []string{"workspace_root", "workspaceRoot", "workspace
 
 func TestNoToolSchemaOrDescriptionCarriesARetiredWorkDirName(t *testing.T) {
 	h := newHarness(t)
-	for _, tool := range h.srv.Tools() {
+	for _, tool := range h.tools() {
 		for _, old := range retiredWorkDirNames {
 			if strings.Contains(string(tool.InputSchema), `"`+old+`"`) {
 				t.Errorf("tool %q declares %q; the name is work_dir", tool.Name, old)
@@ -32,7 +32,7 @@ func TestNoToolSchemaOrDescriptionCarriesARetiredWorkDirName(t *testing.T) {
 // exactly that: handlers that required it, schemas that said optional.
 func TestWorkDirIsRequiredWhereverItIsDeclared(t *testing.T) {
 	h := newHarness(t)
-	for _, tool := range h.srv.Tools() {
+	for _, tool := range h.tools() {
 		var schema struct {
 			Required   []string                   `json:"required"`
 			Properties map[string]json.RawMessage `json:"properties"`
@@ -84,7 +84,7 @@ func TestInstructionsNameTheWorkDirContract(t *testing.T) {
 // and is blind to this one; JSON Schema itself permits it, so nothing else
 // catches it either.
 func TestEveryRequiredNameIsDeclared(t *testing.T) {
-	for _, tool := range newHarness(t).srv.Tools() {
+	for _, tool := range newHarness(t).tools() {
 		var schema struct {
 			Properties map[string]json.RawMessage `json:"properties"`
 			Required   []string                   `json:"required"`

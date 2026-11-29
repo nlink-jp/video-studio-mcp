@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/config"
 	"github.com/nlink-jp/video-studio-mcp/internal/manifest"
 	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
@@ -227,7 +229,7 @@ func TestBuildMissingAsset(t *testing.T) {
 	m := newMaster(&fakeRunner{})
 
 	_, err := m.Build(context.Background(), ws, "deck", twoPages, Options{})
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeManifestIncomplete {
 		t.Fatalf("want manifest_incomplete, got %v", err)
 	}
@@ -253,7 +255,7 @@ func TestBuildSymlinkRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := m0().Build(context.Background(), ws, "deck", twoPages[:1], Options{})
-	if !errors.Is(err, toolerr.New(toolerr.CodePathNotAllowed, "")) {
+	if !errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) {
 		t.Fatalf("want path_not_allowed for symlinked asset, got %v", err)
 	}
 }
@@ -267,7 +269,7 @@ func TestBuildFFmpegFailureSurfacesStderr(t *testing.T) {
 	m := newMaster(fr)
 
 	_, err := m.Build(context.Background(), ws, "deck", twoPages, Options{})
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeFFmpegFailed {
 		t.Fatalf("want ffmpeg_failed, got %v", err)
 	}
@@ -282,7 +284,7 @@ func TestBuildProbeFailure(t *testing.T) {
 	m := newMaster(fr)
 
 	_, err := m.Build(context.Background(), ws, "deck", twoPages, Options{})
-	if !errors.Is(err, toolerr.New(toolerr.CodeProbeFailed, "")) {
+	if !errors.Is(err, mcptool.NewError(toolerr.CodeProbeFailed, "")) {
 		t.Fatalf("want probe_failed, got %v", err)
 	}
 }
@@ -293,7 +295,7 @@ func TestBuildFFmpegNotFound(t *testing.T) {
 	m.Cfg.FFmpegPath = "definitely-no-such-ffmpeg"
 
 	_, err := m.Build(context.Background(), ws, "deck", twoPages, Options{})
-	if !errors.Is(err, toolerr.New(toolerr.CodeFFmpegNotFound, "")) {
+	if !errors.Is(err, mcptool.NewError(toolerr.CodeFFmpegNotFound, "")) {
 		t.Fatalf("want ffmpeg_not_found, got %v", err)
 	}
 }
@@ -950,7 +952,7 @@ func TestAPageNameThatIsAPatternIsRefused(t *testing.T) {
 		ws := seed(t, pages)
 		r := &fakeRunner{}
 		_, err := newMaster(r).Build(context.Background(), ws, "deck", pages, Options{})
-		if !errors.Is(err, toolerr.New(toolerr.CodePathNotAllowed, "")) {
+		if !errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) {
 			t.Errorf("%v: err = %v, want path_not_allowed", pages, err)
 		}
 		if len(r.cmds) != 0 {
@@ -979,7 +981,7 @@ func TestAWorkspacePathThatIsAPatternIsRefused(t *testing.T) {
 		writeInside(t, ws, p.Audio, "aud")
 	}
 	r := &fakeRunner{}
-	if _, err := newMaster(r).Build(context.Background(), ws, "deck", pages, Options{}); !errors.Is(err, toolerr.New(toolerr.CodePathNotAllowed, "")) || len(r.cmds) != 0 {
+	if _, err := newMaster(r).Build(context.Background(), ws, "deck", pages, Options{}); !errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) || len(r.cmds) != 0 {
 		t.Errorf("err = %v with %d command(s), want path_not_allowed and none", err, len(r.cmds))
 	}
 }
@@ -1022,7 +1024,7 @@ func TestAPageSwappedDuringTheRenderIsNotHandedToFFmpeg(t *testing.T) {
 			}
 		}}
 		_, err := newMaster(r).Build(context.Background(), ws, "deck", pages, Options{})
-		if !errors.Is(err, toolerr.New(toolerr.CodePathNotAllowed, "")) {
+		if !errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) {
 			t.Fatalf("%s: err = %v, want path_not_allowed for the swapped file", swapped, err)
 		}
 		for _, c := range r.cmds {
@@ -1057,7 +1059,7 @@ func TestAnAudioSwappedDuringTheProbesIsNotHandedToFFprobe(t *testing.T) {
 		}
 	}}
 	_, err := newMaster(r).Build(context.Background(), ws, "deck", pages, Options{})
-	if !errors.Is(err, toolerr.New(toolerr.CodePathNotAllowed, "")) {
+	if !errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) {
 		t.Fatalf("err = %v, want path_not_allowed for the swapped audio", err)
 	}
 	for _, c := range r.cmds {
@@ -1160,7 +1162,7 @@ func TestAnImageIsDecodedBeforeFFmpegSeesIt(t *testing.T) {
 		writeInside(t, ws, "images/p01.png", string(content))
 		fr := &fakeRunner{dur: "2.000"}
 		_, err := newMaster(fr).Build(context.Background(), ws, "deck", pages, Options{})
-		if !errors.Is(err, toolerr.New(toolerr.CodeInvalidManifest, "")) {
+		if !errors.Is(err, mcptool.NewError(toolerr.CodeInvalidManifest, "")) {
 			t.Errorf("%s: err = %v, want invalid_manifest", name, err)
 		}
 		if strings.Contains(name, "9000x9000") && (err == nil || !strings.Contains(err.Error(), "9000x9000")) {

@@ -5,7 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 
-	"github.com/nlink-jp/video-studio-mcp/internal/mcpserver"
+	"github.com/nlink-jp/mcptool"
 )
 
 // usageMarkdown is the client-neutral operating manual returned by get_usage:
@@ -29,20 +29,12 @@ const Instructions = "video-studio-mcp assembles a narrated presentation video (
 	"Call the get_usage tool before your first render to learn the workspace model, the manifest schema, " +
 	"and the recovery table."
 
-func registerGetUsage(srv *mcpserver.Server, d *Deps) {
-	srv.RegisterTool(mcpserver.Tool{
+func registerGetUsage(ms *mcptool.Server, d *Deps) error {
+	return mcptool.AddNoArgs(ms, mcptool.Tool{
 		Name: "get_usage",
 		Description: "Return this server's operating manual (markdown): workspace model and work_dir, " +
 			"the page manifest JSONL schema, the render flow, and the error recovery table. " +
 			"Call it once before your first render.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
-	}, func(ctx context.Context, args json.RawMessage) (any, error) {
-		var in struct{}
-		if err := unmarshalStrict(args, &in); err != nil {
-			return nil, err
-		}
-		return mcpserver.RawResult{
-			Content: []mcpserver.ContentBlock{{Type: "text", Text: usageMarkdown}},
-		}, nil
-	})
+	}, func(context.Context) (any, error) { return mcptool.Text(usageMarkdown), nil })
 }

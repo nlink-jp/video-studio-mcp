@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -9,9 +8,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/workdir"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/config"
 	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
-	"github.com/nlink-jp/video-studio-mcp/internal/workdir"
 )
 
 // The layer these tests observe is the wiring: the Resolver the server hands
@@ -31,7 +32,7 @@ func wantDenied(t *testing.T, r workdir.Resolver, dir string) {
 		t.Fatalf("Validate(%q) accepted the server's own directory; want %s",
 			dir, toolerr.CodeWorkDirDenied)
 	}
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) {
 		t.Fatalf("Validate(%q) = %v, which is not a structured tool error", dir, err)
 	}
@@ -55,7 +56,7 @@ func serverWorkDir(t *testing.T) (workdir.Resolver, string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	deps := newToolDeps(context.Background(), config.Default(),
+	deps := newToolDeps(config.Default(),
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	return deps.WorkDir, dir
 }
@@ -97,9 +98,9 @@ func TestWorkDirAcceptsOrdinaryDir(t *testing.T) {
 func TestTheWiredWorkspacesRefuseACredentialDirectoryBeneathAWorkDir(t *testing.T) {
 	serverWorkDir(t) // HOME is a directory this test owns, with ~/.config in it
 	cfg := filepath.Join(os.Getenv("HOME"), ".config")
-	ws := newToolDeps(context.Background(), config.Default(), slog.New(slog.NewTextHandler(io.Discard, nil))).WS
+	ws := newToolDeps(config.Default(), slog.New(slog.NewTextHandler(io.Discard, nil))).WS
 	_, err := ws.EnsureUnder(cfg, "gh")
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeWorkDirDenied {
 		t.Errorf("EnsureUnder(~/.config, gh) = %v, want %s", err, toolerr.CodeWorkDirDenied)
 	}

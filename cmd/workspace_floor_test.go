@@ -1,13 +1,14 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/nlink-jp/mcptool"
 
 	"github.com/nlink-jp/video-studio-mcp/internal/config"
 	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
@@ -27,7 +28,7 @@ func TestTheServersWorkspacesJudgeEveryRead(t *testing.T) {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	deps := newToolDeps(context.Background(), config.Default(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	deps := newToolDeps(config.Default(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ws, err := deps.WS.EnsureUnder(work, "deck1")
 	if err != nil {
 		t.Fatalf("EnsureUnder: %v", err)
@@ -37,7 +38,7 @@ func TestTheServersWorkspacesJudgeEveryRead(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := ws.ReadFile(".env"); !errors.Is(err, toolerr.New(toolerr.CodePathNotAllowed, "")) {
+	if _, err := ws.ReadFile(".env"); !errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) {
 		t.Errorf("reading .env through the server's workspace: %v, want path_not_allowed", err)
 	}
 	if _, err := ws.ReadFile("deck.jsonl"); err != nil {

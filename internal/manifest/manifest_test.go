@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
 )
 
@@ -42,7 +44,7 @@ func TestParseTitle(t *testing.T) {
 
 func TestParseMissingFields(t *testing.T) {
 	_, err := Parse([]byte(`{"image":"p01.png"}` + "\n" + `{"audio":"p02.wav"}`))
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeInvalidManifest {
 		t.Fatalf("want invalid_manifest, got %v", err)
 	}
@@ -56,14 +58,14 @@ func TestParseMissingFields(t *testing.T) {
 
 func TestParseUnknownKey(t *testing.T) {
 	_, err := Parse([]byte(`{"image":"p.png","audio":"p.wav","transitoin":"cut"}`))
-	if !errors.Is(err, toolerr.New(toolerr.CodeInvalidManifest, "")) {
+	if !errors.Is(err, mcptool.NewError(toolerr.CodeInvalidManifest, "")) {
 		t.Fatalf("want invalid_manifest for unknown key, got %v", err)
 	}
 }
 
 func TestParseUnknownTransition(t *testing.T) {
 	_, err := Parse([]byte(`{"image":"p.png","audio":"p.wav","transition":"wipe"}`))
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeInvalidManifest {
 		t.Fatalf("want invalid_manifest, got %v", err)
 	}
@@ -74,7 +76,7 @@ func TestParseUnknownTransition(t *testing.T) {
 
 func TestParseEmpty(t *testing.T) {
 	_, err := Parse([]byte("\n  \n# only comments\n"))
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeInvalidManifest {
 		t.Fatalf("want invalid_manifest for empty, got %v", err)
 	}

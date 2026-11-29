@@ -94,7 +94,7 @@ func TestSkillFrontmatter(t *testing.T) {
 
 func TestSkillNamesEveryRegisteredTool(t *testing.T) {
 	s := readSkillCorpus(t)
-	for _, tool := range newHarness(t).srv.Tools() {
+	for _, tool := range newHarness(t).tools() {
 		if !strings.Contains(s, "`"+tool.Name+"`") {
 			t.Errorf("the skill does not name the tool %q", tool.Name)
 		}
@@ -227,7 +227,7 @@ func TestSkillManifestExampleParses(t *testing.T) {
 func serverVocabulary(t *testing.T) map[string]bool {
 	t.Helper()
 	known := map[string]bool{}
-	for _, tool := range newHarness(t).srv.Tools() {
+	for _, tool := range newHarness(t).tools() {
 		known[tool.Name] = true
 		var schema any
 		if err := json.Unmarshal(tool.InputSchema, &schema); err != nil {

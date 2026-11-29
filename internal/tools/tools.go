@@ -6,17 +6,14 @@
 package tools
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"log/slog"
 
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/job"
+	"github.com/nlink-jp/mcptool/workdir"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/config"
-	"github.com/nlink-jp/video-studio-mcp/internal/job"
 	"github.com/nlink-jp/video-studio-mcp/internal/master"
-	"github.com/nlink-jp/video-studio-mcp/internal/mcpserver"
-	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
-	"github.com/nlink-jp/video-studio-mcp/internal/workdir"
 	"github.com/nlink-jp/video-studio-mcp/internal/workspace"
 )
 
@@ -26,22 +23,20 @@ type Deps struct {
 	WS  *workspace.Manager
 	// WorkDir resolves and validates the per-call work directory: the
 	// argument, then the request's _meta, then an error (organization
-	// ADR-021). Build it with workdir.NewResolver; the zero value refuses
+	// ADR-021). Build it with workdir.New (mcptool); the zero value refuses
 	// every call.
 	WorkDir workdir.Resolver
 	// Runner executes ffmpeg/ffprobe for the master tool (fake in tests).
 	Runner master.Runner
-	// Jobs tracks background (async) renders.
-	Jobs *job.Manager
-	// JobCtx is the server-lifetime context async renders run under; tying them
-	// to the per-request ctx would abort the render the moment the tool call
-	// returns.
-	JobCtx context.Context
+	// Jobs tracks background (async) renders. Each runs under a ctx of the
+	// manager's own, not the call's: a render outlives the call that started
+	// it, and stops when the server does (serve.Run stops the manager).
+	Jobs   *job.Manager[Progress]
 	Logger *slog.Logger
 }
 
 // Register attaches all tools to the MCP server.
-func Register(srv *mcpserver.Server, d *Deps) {
+func Register(ms *mcptool.Server, d *Deps) error {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
@@ -49,26 +44,19 @@ func Register(srv *mcpserver.Server, d *Deps) {
 		d.Runner = master.ExecRunner{}
 	}
 	if d.Jobs == nil {
-		d.Jobs = job.NewManager()
+		d.Jobs = NewJobs()
 	}
-	if d.JobCtx == nil {
-		d.JobCtx = context.Background()
+	if err := registerGetUsage(ms, d); err != nil {
+		return err
 	}
-	registerGetUsage(srv, d)
-	registerMaster(srv, d)
-	registerCheckJob(srv, d)
+	if err := registerMaster(ms, d); err != nil {
+		return err
+	}
+	return registerCheckJob(ms, d)
 }
 
-// unmarshalStrict decodes tool arguments, rejecting unknown fields so agent
-// typos surface as invalid_arguments instead of being silently ignored.
-func unmarshalStrict(args json.RawMessage, into any) error {
-	if len(args) == 0 {
-		args = json.RawMessage("{}")
-	}
-	dec := json.NewDecoder(bytes.NewReader(args))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(into); err != nil {
-		return toolerr.Newf(toolerr.CodeInvalidArguments, "invalid arguments: %v", err)
-	}
-	return nil
+// NewJobs is the async render manager: every render starts at once, as it
+// always did (no queue), up to mcptool's 128 live renders (ADR-0012).
+func NewJobs() *job.Manager[Progress] {
+	return job.New[Progress](job.Options{Unbounded: true})
 }

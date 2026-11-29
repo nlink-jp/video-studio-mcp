@@ -8,20 +8,23 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/nlink-jp/mcp/client"
+	"github.com/nlink-jp/mcptool"
+	"github.com/nlink-jp/mcptool/tooltest"
+	"github.com/nlink-jp/mcptool/workdir"
+	"github.com/nlink-jp/pathguard"
+	pgwd "github.com/nlink-jp/pathguard/workdir"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/config"
-	"github.com/nlink-jp/video-studio-mcp/internal/job"
 	"github.com/nlink-jp/video-studio-mcp/internal/master"
-	"github.com/nlink-jp/video-studio-mcp/internal/mcpserver"
 	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
-	"github.com/nlink-jp/video-studio-mcp/internal/transport"
-	"github.com/nlink-jp/video-studio-mcp/internal/workdir"
 	"github.com/nlink-jp/video-studio-mcp/internal/workspace"
 )
 
@@ -65,34 +68,111 @@ func (fakeRunner) Run(ctx context.Context, name string, args []string) ([]byte, 
 
 type harness struct {
 	t   *testing.T
-	srv *mcpserver.Server
+	d   *Deps
 	def *workspace.Manager
 }
 
-func newHarness(t *testing.T) *harness {
+// testResolver is the production resolver with serverDir as this server's
+// own directory.
+func testResolver(serverDir string) workdir.Resolver {
+	return workdir.New(pgwd.Options{Protected: []pathguard.Place{pathguard.ServerDir(serverDir, "")},
+		RequiredHint: "Results come back as paths, and a path you cannot open is worth nothing."})
+}
+
+// testDeps are the tools' dependencies with a fake ffmpeg and serverDir as
+// this server's own directory.
+func testDeps(t testing.TB, serverDir string) *Deps {
 	t.Helper()
 	cfg := config.Default()
 	cfg.Video.FFmpegPath = "/bin/ls"
 	cfg.Video.FFprobePath = "/bin/ls"
-	resolver := workdir.NewResolver(t.TempDir())
-	wsm := workspace.NewManager(resolver.CheckBeneath, resolver.LocalPath)
-	srv := mcpserver.New("video-studio-mcp", "test",
-		transport.NewStdioTransport(strings.NewReader(""), io.Discard), nil)
-	Register(srv, &Deps{Cfg: cfg, WS: wsm, WorkDir: resolver, Runner: fakeRunner{}})
-	// The floor under every per-tool loop: with no tools registered, each
-	// contract would pass without having examined anything.
-	if len(srv.Tools()) == 0 {
-		t.Fatal("no tools are registered, so every per-tool contract would pass without examining one")
-	}
-	return &harness{t: t, srv: srv, def: wsm}
+	resolver := testResolver(serverDir)
+	wsm := workspace.NewManager(resolver.CheckBeneath, func(raw, resolved string) string {
+		_, why := resolver.LocalPath(raw, resolved)
+		return why
+	})
+	d := &Deps{Cfg: cfg, WS: wsm, WorkDir: resolver, Runner: fakeRunner{}, Jobs: NewJobs()}
+	t.Cleanup(func() { d.Jobs.Stop(); d.Jobs.Wait(5 * time.Second) })
+	return d
 }
 
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	d := testDeps(t, t.TempDir())
+	h := &harness{t: t, d: d, def: d.WS}
+	// The floor under every per-tool loop: with no tools registered, each
+	// contract would pass without having examined anything.
+	if len(h.tools()) == 0 {
+		t.Fatal("no tools are registered, so every per-tool contract would pass without examining one")
+	}
+	return h
+}
+
+// server is the production registry over d.
+func (h *harness) server(t testing.TB) *mcptool.Server {
+	ms, err := mcptool.New(mcptool.Info{Name: "video-studio-mcp", Version: "test", Instructions: Instructions}, mcptool.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Register(ms, h.d); err != nil {
+		t.Fatal(err)
+	}
+	return ms
+}
+
+// tools is the real tools/list answer.
+func (h *harness) tools() []client.Tool {
+	h.t.Helper()
+	list, err := tooltest.Open(h.t, h.server).ListTools(context.Background())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return list.Tools
+}
+
+// call runs a tool's handler with args decoded into its struct, names
+// spelt exactly as declared (mcptool refuses any other when served).
 func (h *harness) call(name string, args map[string]any) (any, error) {
+	h.t.Helper()
 	raw, err := json.Marshal(args)
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	return h.srv.Call(context.Background(), name, raw)
+	switch name {
+	case "master":
+		return callTool(h.t, h.d.master, raw)
+	case "check_job":
+		return callTool(h.t, h.d.checkJob, raw)
+	}
+	h.t.Fatalf("call: no handler for %q", name)
+	return nil, nil
+}
+
+// callTool decodes raw into the handler's argument struct — every top-level
+// name must be a declared one, spelt exactly — and runs it.
+func callTool[A any](t testing.TB, f func(context.Context, A) (any, error), raw []byte) (any, error) {
+	t.Helper()
+	var names map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &names); err != nil {
+		t.Fatal(err)
+	}
+	st := reflect.TypeOf((*A)(nil)).Elem()
+	for name := range names {
+		found := false
+		for i := 0; i < st.NumField(); i++ {
+			if tag, _, _ := strings.Cut(st.Field(i).Tag.Get("json"), ","); tag == name {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("callTool: %q is not a declared argument name (names match exactly when served)", name)
+		}
+	}
+	var a A
+	if err := json.Unmarshal(raw, &a); err != nil {
+		t.Fatalf("callTool: %s: %v", raw, err)
+	}
+	return f(context.Background(), a)
 }
 
 // seedDeck prepares an agent-style workspace under a fresh project directory
@@ -170,7 +250,7 @@ func TestMasterManifestIncomplete(t *testing.T) {
 		"work_dir":      root,
 		"manifest_path": "deck.jsonl",
 	})
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeManifestIncomplete {
 		t.Fatalf("want manifest_incomplete, got %v", err)
 	}
@@ -194,7 +274,7 @@ func TestMasterSymlinkRejected(t *testing.T) {
 		"work_dir":      root,
 		"manifest_path": "deck.jsonl",
 	})
-	if !errors.Is(err, toolerr.New(toolerr.CodePathNotAllowed, "")) {
+	if !errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) {
 		t.Fatalf("want path_not_allowed, got %v", err)
 	}
 }
@@ -208,17 +288,39 @@ func TestMasterInvalidManifest(t *testing.T) {
 		"work_dir":      root,
 		"manifest_path": "bad.jsonl",
 	})
-	if !errors.Is(err, toolerr.New(toolerr.CodeInvalidManifest, "")) {
+	if !errors.Is(err, mcptool.NewError(toolerr.CodeInvalidManifest, "")) {
 		t.Fatalf("want invalid_manifest, got %v", err)
 	}
 }
 
-func TestMasterMissingArgs(t *testing.T) {
+// The refusals master and check_job make before any work, answered whole
+// through the served tools: left out (or null) is mcptool's
+// missing_argument, present but empty or whitespace only is
+// invalid_arguments, each naming the argument (ADR-0012).
+func TestRefusalsAreAnsweredWhole(t *testing.T) {
 	h := newHarness(t)
-	_, err := h.call("master", map[string]any{"workspace_id": "deck"})
-	var te *toolerr.Error
-	if !errors.As(err, &te) || te.Code != toolerr.CodeMissingArgument {
-		t.Fatalf("want missing_argument, got %v", err)
+	root := seedDeck(t, "deck")
+	cl := tooltest.Open(t, h.server)
+	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
+	for _, c := range []struct{ tool, args, want string }{
+		{"master", `{"workspace_id":"deck","work_dir":` + q(root) + `}`, `{"code":"missing_argument","message":"missing required argument \"manifest_path\"","details":{"argument":"manifest_path"}}`},
+		{"master", `{"workspace_id":"deck","work_dir":` + q(root) + `,"manifest_path":" "}`, `{"code":"invalid_arguments","message":"manifest_path is required","details":{"argument":"manifest_path"}}`},
+		{"master", `{"workspace_id":"","work_dir":` + q(root) + `,"manifest_path":"deck.jsonl"}`, `{"code":"invalid_arguments","message":"workspace_id is required","details":{"argument":"workspace_id"}}`},
+		{"master", `{"workspace_id":"deck","work_dir":` + q(root) + `,"manifest_path":"deck.jsonl","output_name":"a/b"}`, `{"code":"invalid_arguments","message":"output_name must be a plain file name, got \"a/b\"","details":{"argument":"output_name"}}`},
+		{"master", `{"workspace_id":"deck","work_dir":` + q(root) + `,"manifest_path":"deck.jsonl","width":15}`, `{"code":"invalid_arguments","message":"invalid render override: width/height must be >= 16, got 15x1080","details":{"argument":"width"}}`},
+		{"master", `{"workspace_id":"deck","work_dir":` + q(root) + `,"manifest_path":"deck.jsonl","height":1081}`, `{"code":"invalid_arguments","message":"invalid render override: width/height must be even, got 1920x1081","details":{"argument":"height"}}`},
+		{"master", `{"workspace_id":"deck","work_dir":` + q(root) + `,"manifest_path":"deck.jsonl","fps":0}`, `{"code":"invalid_arguments","message":"invalid render override: fps must be >= 1, got 0","details":{"argument":"fps"}}`},
+		{"master", `{"workspace_id":"deck","work_dir":` + q(root) + `,"manifest_path":"deck.jsonl","fade_seconds":11}`, `{"code":"invalid_arguments","message":"invalid render override: fade_seconds must be within [0, 10], got 11","details":{"argument":"fade_seconds"}}`},
+		{"check_job", `{}`, `{"code":"missing_argument","message":"missing required argument \"job_id\"","details":{"argument":"job_id"}}`},
+		{"check_job", `{"job_id":" "}`, `{"code":"invalid_arguments","message":"job_id is required","details":{"argument":"job_id"}}`},
+		{"check_job", `{"job_id":"job_x"}`, `{"code":"job_not_found","message":"job \"job_x\" not found — jobs do not survive a server restart; re-run master (it re-renders from the same workspace)"}`},
+	} {
+		r := tooltest.Call(t, cl, c.tool, c.args)
+		var b struct{ Text string }
+		_ = json.Unmarshal(r.Content[0], &b)
+		if !r.IsError || b.Text != c.want {
+			t.Errorf("%s %s:\n got %s\nwant %s", c.tool, c.args, b.Text, c.want)
+		}
 	}
 }
 
@@ -236,7 +338,7 @@ func TestMasterAsync(t *testing.T) {
 		t.Fatalf("master async: %v", err)
 	}
 	sub := out.(map[string]any)
-	if sub["state"] != job.StateRunning || sub["pages"] != 2 {
+	if sub["state"] != "running" || sub["pages"] != 2 {
 		t.Fatalf("submit response: %+v", sub)
 	}
 	jobID, ok := sub["job_id"].(string)
@@ -245,19 +347,19 @@ func TestMasterAsync(t *testing.T) {
 	}
 
 	// Poll check_job until the render finishes (fakeRunner is instant).
-	var st job.Status
+	var st Status
 	for i := 0; i < 500; i++ {
 		o, err := h.call("check_job", map[string]any{"job_id": jobID})
 		if err != nil {
 			t.Fatalf("check_job: %v", err)
 		}
-		st = o.(job.Status)
-		if st.State != job.StateRunning {
+		st = o.(Status)
+		if st.State != "queued" && st.State != "running" {
 			break
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	if st.State != job.StateDone {
+	if st.State != "done" {
 		t.Fatalf("job did not complete: %+v", st)
 	}
 	res := st.Result.(master.Result)
@@ -272,7 +374,7 @@ func TestMasterAsync(t *testing.T) {
 func TestCheckJobNotFound(t *testing.T) {
 	h := newHarness(t)
 	_, err := h.call("check_job", map[string]any{"job_id": "job_deadbeef"})
-	if !errors.Is(err, toolerr.New(toolerr.CodeJobNotFound, "")) {
+	if !errors.Is(err, mcptool.NewError(toolerr.CodeJobNotFound, "")) {
 		t.Fatalf("want job_not_found, got %v", err)
 	}
 }
@@ -306,7 +408,7 @@ func TestMasterInvalidOverride(t *testing.T) {
 		"manifest_path": "deck.jsonl",
 		"width":         1081, // odd → rejected before rendering
 	})
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeInvalidArguments {
 		t.Fatalf("want invalid_arguments, got %v", err)
 	}
@@ -339,12 +441,12 @@ func TestMasterSoftCaptions(t *testing.T) {
 
 func TestGetUsage(t *testing.T) {
 	h := newHarness(t)
-	out, err := h.call("get_usage", map[string]any{})
-	if err != nil {
-		t.Fatalf("get_usage: %v", err)
+	r := tooltest.Call(t, tooltest.Open(t, h.server), "get_usage", `{}`)
+	var b struct{ Text string }
+	if r.IsError || json.Unmarshal(r.Content[0], &b) != nil {
+		t.Fatalf("get_usage: %+v", r)
 	}
-	raw := out.(mcpserver.RawResult)
-	s := raw.Content[0].Text
+	s := b.Text
 	for _, want := range []string{"Workspace model", "Render flow", "Error recovery", "manifest"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("usage missing %q", want)
@@ -362,7 +464,8 @@ func TestUsageCoherence(t *testing.T) {
 	for _, code := range []string{
 		"invalid_manifest", "manifest_incomplete", "ffmpeg_not_found",
 		"ffmpeg_failed", "probe_failed", "caption_failed", "path_not_allowed",
-		"invalid_workspace_id", "job_not_found",
+		"invalid_workspace_id", "job_not_found", "invalid_arguments", "missing_argument",
+		"too_many_jobs", "shutting_down", "render_failed", "internal_error",
 	} {
 		if !strings.Contains(usageMarkdown, code) {
 			t.Errorf("usage.md recovery table missing %q", code)

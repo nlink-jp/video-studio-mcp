@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"github.com/nlink-jp/mcptool/serve"
+	"github.com/nlink-jp/video-studio-mcp/internal/config"
 	"io"
 	"log/slog"
 	"os"
@@ -42,10 +44,10 @@ func withStreams(t *testing.T, in io.Reader, out io.Writer) {
 // open (server-migration §2), and both are the ones registered.
 func TestASignalEndsTheServer(t *testing.T) {
 	withConfig(t)
-	orig := notifyContext
-	t.Cleanup(func() { notifyContext = orig })
+	orig := serve.NotifyContext
+	t.Cleanup(func() { serve.NotifyContext = orig })
 	var registered []os.Signal
-	notifyContext = func(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
+	serve.NotifyContext = func(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
 		registered = sigs
 		ctx, cancel := context.WithCancel(parent)
 		go func() { time.Sleep(100 * time.Millisecond); cancel() }() // the signal arrives
@@ -112,16 +114,16 @@ func TestServeOpensWithTheModuleClient(t *testing.T) {
 	_ = outR.Close()
 }
 
-// fakeJobs records the order of the cancellation and the wait.
-type fakeJobs struct{ cancelled, waitedAfterCancel bool }
-
-func (f *fakeJobs) Wait(time.Duration) bool { f.waitedAfterCancel = f.cancelled; return true }
-
-// On its way out serve cancels the async renders and then waits for them.
-func TestDrainJobsCancelsThenWaits(t *testing.T) {
-	f := &fakeJobs{}
-	drainJobs(func() { f.cancelled = true }, f, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if !f.cancelled || !f.waitedAfterCancel {
-		t.Errorf("cancelled %v, waited after the cancellation %v", f.cancelled, f.waitedAfterCancel)
+// On its way out serve.Run stops the async renders and waits up to 30 s for
+// them to unwind (each kills its ffmpeg and sweeps its private directory):
+// the renders are the background work, and the bound is jobDrain.
+func TestServeStopsAndDrainsTheRenders(t *testing.T) {
+	deps := newToolDeps(config.Default(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	o := serveOptions(deps, nil)
+	if len(o.Background) != 1 || o.Background[0] != serve.Background(deps.Jobs) {
+		t.Errorf("background work %v, want the render jobs", o.Background)
+	}
+	if o.DrainTimeout != 30*time.Second || jobDrain != 30*time.Second {
+		t.Errorf("drain bound %v", o.DrainTimeout)
 	}
 }

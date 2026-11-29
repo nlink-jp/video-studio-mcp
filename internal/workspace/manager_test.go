@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/video-studio-mcp/internal/toolerr"
 )
 
@@ -156,7 +158,7 @@ func TestEveryReadIsJudgedBeforeItLooks(t *testing.T) {
 			t.Fatal(err)
 		}
 		m := read()
-		if !errors.Is(e, toolerr.New(toolerr.CodePathNotAllowed, "")) || fmt.Sprint(e) != fmt.Sprint(m) {
+		if !errors.Is(e, mcptool.NewError(toolerr.CodePathNotAllowed, "")) || fmt.Sprint(e) != fmt.Sprint(m) {
 			t.Errorf("%s: existing %v, missing %v; want the same path_not_allowed", name, e, m)
 		}
 	}
@@ -166,7 +168,7 @@ func TestEveryReadIsJudgedBeforeItLooks(t *testing.T) {
 	if _, err := NewManager(allowAll, nil).EnsureUnder(work, "ws2"); err == nil {
 		t.Error("a Manager without a floor made a workspace")
 	}
-	if _, err := (&Workspace{ID: "x", BaseDir: w.BaseDir}).ReadFile("deck.jsonl"); !errors.Is(err, toolerr.New(toolerr.CodePathNotAllowed, "")) {
+	if _, err := (&Workspace{ID: "x", BaseDir: w.BaseDir}).ReadFile("deck.jsonl"); !errors.Is(err, mcptool.NewError(toolerr.CodePathNotAllowed, "")) {
 		t.Errorf("a Workspace without a floor read: %v", err)
 	}
 }

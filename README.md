@@ -201,9 +201,11 @@ overlap the pages and break the exact-duration guarantee
 
 For a long deck, pass `async: true` to `master`: it returns a `job_id`
 immediately and renders in the background. Poll `check_job` with that `job_id`
-for `state` (`running`/`done`/`failed`) and page progress; when `done`, the
-status carries the full result. Jobs are in-memory and do not survive a server
-restart (an unknown `job_id` returns `job_not_found` — just re-run `master`).
+for `state` (`running`/`done`/`failed`/`cancelled`) and page progress; when
+`done`, the status carries the full result. A render the server's shutdown
+stopped is `cancelled`. At most 128 renders run at once (`too_many_jobs`
+beyond). Jobs are in-memory and do not survive a server restart (an unknown
+`job_id` returns `job_not_found` — just re-run `master`).
 
 ## Page manifest (JSONL, one page per line)
 
@@ -250,6 +252,14 @@ handshake (2025-11-25, 2025-06-18, 2024-11-05), through the organization's
 module [nlink-jp/mcp](https://github.com/nlink-jp/mcp). Requests piped in are
 all answered before the server exits at end of input.
 ([ADR-0011](docs/en/adr/0011-mcp-through-nlink-jp-mcp.md))
+
+The tool conventions are the organization's module
+[nlink-jp/mcptool](https://github.com/nlink-jp/mcptool): every tool refuses an
+argument it does not declare (names match exactly, case included), a wrong
+type, or a required argument left out before it runs, and the error names the
+argument in `details.argument` — `missing_argument` when it was left out,
+`invalid_arguments` when it is empty or malformed.
+([ADR-0012](docs/en/adr/0012-tool-conventions-through-mcptool.md))
 
 ## Configuration
 

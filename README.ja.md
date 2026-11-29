@@ -191,8 +191,9 @@ SNS 配信に有用。画像は常にレター/ピラーボックスで収める
 
 長尺デッキでは `master` に `async: true` を渡す。即 `job_id` を返して
 バックグラウンドで描画する。その `job_id` で `check_job` をポーリングして
-`state`（`running`/`done`/`failed`）とページ進捗を取得し、`done` になれば
-ステータスに完全な結果が入る。ジョブはインメモリで再起動を跨がない（未知の
+`state`（`running`/`done`/`failed`/`cancelled`）とページ進捗を取得し、`done` になれば
+ステータスに完全な結果が入る。サーバの終了で止めた描画は `cancelled`。同時に走る描画は
+128 まで（超えると `too_many_jobs`）。ジョブはインメモリで再起動を跨がない（未知の
 `job_id` は `job_not_found` → `master` を再実行するだけ）。
 
 ## ページマニフェスト（JSONL・1行1ページ）
@@ -232,6 +233,12 @@ MCP の新旧両方の時代を話す。2026-07-28 版（`server/discover` で�
 組織の共通モジュール [nlink-jp/mcp](https://github.com/nlink-jp/mcp) で話す。
 パイプで流し込んだ要求には、入力の終わりで終了する前にすべて答える。
 （[ADR-0011](docs/ja/adr/0011-mcp-through-nlink-jp-mcp.ja.md)）
+
+ツールの作法は、組織のモジュール [nlink-jp/mcptool](https://github.com/nlink-jp/mcptool)
+に載っている。どのツールも、宣言していない引数（名前は大文字小文字まで一致）、型の誤り、
+必須の引数の欠けを、走る前に断る。誤りは `details.argument` で引数の名前を挙げる。省いた
+ときは `missing_argument`、空や形の誤りは `invalid_arguments`。
+（[ADR-0012](docs/ja/adr/0012-tool-conventions-through-mcptool.ja.md)）
 
 ## 設定
 
