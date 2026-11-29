@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -103,5 +104,27 @@ func TestTheWiredWorkspacesRefuseACredentialDirectoryBeneathAWorkDir(t *testing.
 	var te *mcptool.Error
 	if !errors.As(err, &te) || te.Code != toolerr.CodeWorkDirDenied {
 		t.Errorf("EnsureUnder(~/.config, gh) = %v, want %s", err, toolerr.CodeWorkDirDenied)
+	}
+}
+
+// The wired resolver, as the server builds it: with no home directory it
+// refuses every work directory (an empty server directory protects nothing
+// otherwise), a temporary directory is accepted, and a call with no
+// work_dir is refused with this server's sentence.
+func TestTheWiredResolver(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	dir := t.TempDir()
+	if _, err := newToolDeps(config.Default(), logger).WorkDir.Validate(dir); err != nil {
+		t.Errorf("a temporary directory: %v", err)
+	}
+	_, err := newToolDeps(config.Default(), logger).WorkDir.Resolve(context.Background(), "")
+	var te *mcptool.Error
+	if !errors.As(err, &te) || te.Code != "work_dir_required" ||
+		te.Message != "work_dir is required: pass the absolute path of a directory you can read back (your session or working directory). Results come back as paths, and a path you cannot open is worth nothing." {
+		t.Errorf("no work_dir: %v", err)
+	}
+	t.Setenv("HOME", "")
+	if _, err := newToolDeps(config.Default(), logger).WorkDir.Validate(dir); !errors.As(err, &te) || te.Code != "work_dir_denied" {
+		t.Errorf("no home directory: %v, want work_dir_denied", err)
 	}
 }

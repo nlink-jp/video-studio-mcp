@@ -2,8 +2,6 @@ package cmd
 
 import (
 	"context"
-	"github.com/nlink-jp/mcptool/serve"
-	"github.com/nlink-jp/video-studio-mcp/internal/config"
 	"io"
 	"log/slog"
 	"os"
@@ -15,7 +13,9 @@ import (
 
 	"github.com/nlink-jp/mcp"
 	"github.com/nlink-jp/mcp/client"
+	"github.com/nlink-jp/mcptool/serve"
 
+	"github.com/nlink-jp/video-studio-mcp/internal/config"
 	"github.com/nlink-jp/video-studio-mcp/internal/tools"
 )
 
