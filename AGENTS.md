@@ -8,10 +8,12 @@ concatenated in order via ffmpeg. Each page is shown for exactly the length of
 its audio, so A/V sync is exact by construction. It is a **pure compositor** —
 slide rendering and audio synthesis happen upstream (voice-studio-mcp supplies
 the audio); this server only muxes and concatenates. Language-agnostic (it just
-stitches images + audio). Skeleton ported from `voice-studio-mcp` /
-`data-toolbox-mcp`. Dependencies: `cobra`, `nlink-jp/toml` (strict: an unknown
-key is an error), `nlink-jp/pathguard`, `nlink-jp/mcp` (the MCP protocol, both
-eras; ADR-0011) and `golang.org/x/image` (caption text rendering) — ffmpeg +
+stitches images + audio). Its first skeleton was ported from
+`voice-studio-mcp` / `data-toolbox-mcp`; none of it is left — the protocol and the
+tool conventions are shared modules now. Dependencies: `cobra`, `nlink-jp/toml`
+(strict: an unknown key is an error), `nlink-jp/pathguard`, `nlink-jp/mcp` (the
+MCP protocol, both eras; ADR-0011), `nlink-jp/mcptool` (the tool conventions;
+ADR-0012) and `golang.org/x/image` (caption text rendering) — ffmpeg +
 ffprobe are runtime dependencies.
 
 ## Build & test

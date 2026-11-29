@@ -8,8 +8,10 @@ MCP stdio server that assembles a narrated presentation video (MP4) from a page
 manifest: each page pairs a still image with its audio, concatenated in order
 via ffmpeg. A **pure compositor** — slide rendering and audio synthesis are
 upstream (voice-studio-mcp supplies the audio); this server does the mechanical
-mux + concat. Paired with `voice-studio-mcp` (audio ↔ video). Skeleton ported
-from `voice-studio-mcp` / `data-toolbox-mcp`.
+mux + concat. Paired with `voice-studio-mcp` (audio ↔ video). Its first
+skeleton was ported from `voice-studio-mcp` / `data-toolbox-mcp`; the MCP
+protocol and tool conventions are now nlink-jp/mcp and nlink-jp/mcptool
+(ADR-0011, ADR-0012) — fix a convention there, not here.
 
 ## Non-negotiable rules
 
