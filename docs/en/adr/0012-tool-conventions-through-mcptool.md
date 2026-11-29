@@ -88,7 +88,7 @@ Follow mcptool's migration policy (`docs/en/migration.md`, up to v0.1.6). The it
 - With several problems in one call, the first one reported may change (unknown → missing → type); a required argument left out is reported before a missing work directory.
 - The manual's error table gains `invalid_arguments`, `missing_argument`, `too_many_jobs`, `shutting_down`, `render_failed`, `internal_error` and `workspace_failed` rows.
 
-The differences `mcpsnap` showed are the argument errors' `details.argument` and `check_job`'s description, and nothing else.
+The differences `mcpsnap` showed are the argument errors' `details.argument`, `check_job`'s description and `master`'s `width`/`height` descriptions (now naming the 16–8192 bound), and nothing else.
 
 These changes are one commit: all of them follow from replacing the shell with mcptool and none can be had apart from the others.
 

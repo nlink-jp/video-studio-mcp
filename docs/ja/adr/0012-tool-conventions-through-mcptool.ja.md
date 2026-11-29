@@ -86,7 +86,7 @@ mcptool の移行の方針（`docs/ja/migration.ja.md`、v0.1.6 まで）に従�
 - 1 つの呼び出しに誤りが重なると、最初に報告するものが変わることがある（未知 → 欠け → 型）。必須の引数の欠けは、作業ディレクトリが無いことより先に報告する。
 - 説明書の誤りの表に `invalid_arguments`・`missing_argument`・`too_many_jobs`・`shutting_down`・`render_failed`・`internal_error`・`workspace_failed` の行を足す。
 
-`mcpsnap` で見えた差は、引数の誤りの `details.argument` と、`check_job` の記述だけである。
+`mcpsnap` で見えた差は、引数の誤りの `details.argument`、`check_job` の記述、`master` の `width`・`height` の記述（16〜8192 の上限を書いた）だけである。
 
 これらは 1 つのコミットにする。どれも殻を mcptool に替えたことから出るもので、切り離せない。
 
